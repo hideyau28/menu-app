@@ -1,5 +1,5 @@
 // 系統邊界輸入驗證 (Zod)
-// 注意：呢度只做「驗證 / 邊界檢查」，唔做任何金額計算或 rounding。
+// 注意：呢度只做「驗證 / 邊界檢查」（包括自訂分帳總和比較），唔改任何金額、唔做 rounding。
 // 所有錢數運算邏輯仍然喺 actions.ts / page.tsx 入面，原封不動。
 import { z } from "zod";
 
@@ -61,12 +61,46 @@ const expenseFields = {
   customSplits: z.record(z.string(), splitValue).optional(),
 };
 
-export const addExpenseSchema = z.object(expenseFields);
+// 同前端（expenses/page.tsx 自訂分帳驗證）一致嘅容許差額（HKD）
+const SPLIT_TOTAL_TOLERANCE_HKD = 1;
 
-export const updateExpenseSchema = z.object({
-  ...expenseFields,
-  expenseId: UUID,
-});
+// 自訂分帳嘅 server 端檢查：只做比較，唔改任何數值、唔 round。
+// splits 係 HKD，同 amountHKD 比（外幣都係用 HKD 比）。
+function checkCustomSplits(
+  data: { participantIds: string[]; amountHKD: number; customSplits?: Record<string, string> },
+  ctx: z.RefinementCtx,
+) {
+  const splits = data.customSplits;
+  if (!splits) return; // 平均分
+
+  const keys = Object.keys(splits);
+  const participants = new Set(data.participantIds);
+  const sameMembers =
+    keys.length === participants.size && keys.every((k) => participants.has(k));
+  if (!sameMembers) {
+    ctx.addIssue({ code: "custom", path: ["customSplits"], message: "自訂分帳嘅成員同分擔者對唔上" });
+    return;
+  }
+
+  if (keys.some((k) => !(parseFloat(splits[k]) > 0))) {
+    ctx.addIssue({ code: "custom", path: ["customSplits"], message: "每位分擔者都要填金額" });
+    return;
+  }
+
+  const splitTotal = Object.values(splits).reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
+  if (Math.abs(data.amountHKD - splitTotal) > SPLIT_TOTAL_TOLERANCE_HKD) {
+    ctx.addIssue({ code: "custom", path: ["customSplits"], message: "分帳總和同總額對唔上" });
+  }
+}
+
+export const addExpenseSchema = z.object(expenseFields).superRefine(checkCustomSplits);
+
+export const updateExpenseSchema = z
+  .object({
+    ...expenseFields,
+    expenseId: UUID,
+  })
+  .superRefine(checkCustomSplits);
 
 export const renameTripSchema = z.object({
   code: tripCodeSchema,

@@ -119,6 +119,51 @@ describe("addExpenseSchema", () => {
   });
 });
 
+describe("custom split server-side checks", () => {
+  const UUID_C = "33333333-3333-4333-8333-333333333333";
+  const withSplits = (customSplits: Record<string, string>, overrides: Record<string, unknown> = {}) =>
+    validExpense({ amountHKD: 100, customSplits, ...overrides });
+  const addOk = (p: unknown) => addExpenseSchema.safeParse(p).success;
+  const updateOk = (p: Record<string, unknown>) =>
+    updateExpenseSchema.safeParse({ ...p, expenseId: UUID_A }).success;
+
+  it("1. rejects splits whose total differs from amountHKD by more than 1", () => {
+    const p = withSplits({ [UUID_A]: "60", [UUID_B]: "30" });
+    expect(addOk(p)).toBe(false);
+    expect(updateOk(p)).toBe(false);
+    expect(addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "38.99" }))).toBe(false); // diff 1.01
+  });
+
+  it("2. rejects splits missing a participant", () => {
+    const p = withSplits({ [UUID_A]: "60" });
+    expect(addOk(p)).toBe(false);
+    expect(updateOk(p)).toBe(false);
+  });
+
+  it("3. rejects a zero split for a participant", () => {
+    const p = withSplits({ [UUID_A]: "100", [UUID_B]: "0" });
+    expect(addOk(p)).toBe(false);
+    expect(updateOk(p)).toBe(false);
+  });
+
+  it("4. rejects split keys that are not participants", () => {
+    const p = withSplits({ [UUID_A]: "50", [UUID_B]: "50", [UUID_C]: "10" });
+    expect(addOk(p)).toBe(false);
+    expect(updateOk(p)).toBe(false);
+  });
+
+  it("5. keeps accepting matching splits, the ≤ $1 tolerance and equal split", () => {
+    expect(addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "40" }))).toBe(true);
+    expect(updateOk(withSplits({ [UUID_A]: "60", [UUID_B]: "40" }))).toBe(true);
+    expect(addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "39" }))).toBe(true); // diff exactly 1
+    expect(addOk(validExpense({ amountHKD: 100 }))).toBe(true); // no customSplits
+    // foreign currency: splits compared against amountHKD, not originalAmount
+    expect(
+      addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "40" }, { originalCurrency: "JPY", originalAmount: 2000 })),
+    ).toBe(true);
+  });
+});
+
 describe("updateExpenseSchema", () => {
   it("requires a uuid expenseId", () => {
     expect(updateExpenseSchema.safeParse(validExpense()).success).toBe(false); // missing expenseId
