@@ -1,10 +1,10 @@
 # Session Handoff — 2026-11-22
 
 ## Next
-- 等 Fable UI/UX review 返嚟，同 Astra 嗰份整合，排 UI 第二批（弱網絡儲存狀態、iPhone 首屏重排、補齊英文）
-- push `b03a69e`（UI 第一批）同 `1e2b20b`（手機優先規則），之後喺 iPhone 實機試：記錄還款、補差額、加／改／刪成員、換碼、刪旅程
+- iPhone Safari 實機試 a8f0a38：「你係邊位」、記 JPY 後貨幣保留、匯率自動攞、首屏睇唔睇到「記低呢筆」、鍵盤有冇遮、記錄還款
+- 實機有問題就開 UI 第四批修；Fable review 未做嘅：原幣自訂分帳、部分還款、旅程共用匯率（要批 money logic）
 - 用戶自己做：Vercel Firewall rate limit、Neon 用量警報、確認 `.env.example` git 歷史嗰行係 placeholder
-- 另開 task：收緊 `splitValue`（`parseFloat("60abc")` 照過、冇上限）
+- 另開 task：收緊 `splitValue`（`parseFloat("60abc")` 照過、冇上限）；BalancesSection 已平門檻 0.005 對 ±0.01 唔一致
 - App Store、私隱政策頁、自訂網域：用戶 2026-12-12 話遲啲先，暫時唔做
 
 ## 目標
