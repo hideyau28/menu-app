@@ -20,7 +20,7 @@ npm run dev
 ## DB migrate
 
 - 空庫套 schema：`DATABASE_URL=... ./scripts/apply-schema.sh`
-- 由 Zeabur 搬資料：`ZEABUR_DATABASE_URL=... DATABASE_URL=... ./scripts/migrate-from-zeabur.sh`
+- 已於 2026-12-12 用 `scripts/merge-from-zeabur.sh` 完成一次性資料遷移。
 
 ## Deploy on Vercel
 

@@ -26,7 +26,7 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 
 - `db/schema.sql` is **incomplete**: `original_currency`, `original_amount_cents` (001), `amount_cents` (002) and the same-trip payer FK + participant trigger (003) only exist in migrations. Always read `db/migrations/` alongside it.
 - No migration runner. A new migration must also be added to `scripts/apply-schema.sh`, be idempotent (`IF NOT EXISTS`), and never edit old migrations.
-- Production schema changes and `migrate-from-zeabur.sh` require the user's explicit approval before running.
+- Production schema changes require the user's explicit approval before running.
 - Frontend types are inferred from `getTripByCode`'s return value (`expenses/types.ts`); changing its SELECT changes the UI types.
 
 ## 🔴 Permissions / security
@@ -42,7 +42,7 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 - `DATABASE_URL`, `DATABASE_SSL` (Neon needs `require`; unset means no TLS), `DB_POOL_MAX` (set to `1` on Vercel; defaults to 10, which exhausts serverless connections), `NEXT_PUBLIC_SITE_URL`.
 - The `NEXT_PUBLIC_SITE_URL` fallback in `layout.tsx` is `menu-app.vercel.app`, **not** the real production URL; it must be set on Vercel or OG/share links break.
 - Do not read or print `.env*`; Vercel env changes need user approval.
-- `Dockerfile` and Zeabur files are pre-migration leftovers, not the current deployment.
+- The old Dockerfile and destructive Zeabur migration script were removed.
 
 ## 🟡 `expenses/page.tsx` (~1800 lines)
 
