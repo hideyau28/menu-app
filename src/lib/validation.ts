@@ -102,6 +102,11 @@ export const updateExpenseSchema = z
   })
   .superRefine(checkCustomSplits);
 
+export const deleteExpenseSchema = z.object({
+  code: tripCodeSchema,
+  expenseId: UUID,
+});
+
 export const renameTripSchema = z.object({
   code: tripCodeSchema,
   newName: z.string().trim().min(1, "請輸入旅程名稱").max(50, "旅程名稱最多 50 字"),

@@ -8,6 +8,7 @@ import {
   createTripSchema,
   addExpenseSchema,
   updateExpenseSchema,
+  deleteExpenseSchema,
   renameTripSchema,
   tripCodeSchema,
 } from "@/lib/validation";
@@ -201,7 +202,7 @@ export async function addExpense(payload: {
   customSplits?: Record<string, string>;
 }) {
   await enforceRateLimit("mutate", 120, 60_000);
-  parseOrThrow(addExpenseSchema, payload);
+  const input = parseOrThrow(addExpenseSchema, payload);
 
   const client = await getClient();
   try {
@@ -209,7 +210,7 @@ export async function addExpense(payload: {
 
     const tripResult = await client.query<{ id: string }>(
       "SELECT id FROM trips WHERE trip_code = $1",
-      [payload.code]
+      [input.code]
     );
 
     if (tripResult.rows.length === 0) throw new Error("Trip not found");
@@ -217,24 +218,24 @@ export async function addExpense(payload: {
     const tripId = tripResult.rows[0].id;
 
     // 驗證付款人 + 分擔者都屬於呢個旅程（安全：防止跨 trip 注入 member id）
-    const memberIds = Array.from(new Set([payload.payerId, ...payload.participantIds]));
+    const memberIds = Array.from(new Set([input.payerId, ...input.participantIds]));
     const memberCheck = await client.query<{ id: string }>(
       "SELECT id FROM members WHERE trip_id = $1 AND id = ANY($2)",
       [tripId, memberIds]
     );
     const validIds = new Set(memberCheck.rows.map((r) => r.id));
     if (
-      !validIds.has(payload.payerId) ||
-      payload.participantIds.some((id) => !validIds.has(id))
+      !validIds.has(input.payerId) ||
+      input.participantIds.some((id) => !validIds.has(id))
     ) {
       throw new Error("付款人或分擔者唔屬於呢個旅程");
     }
 
-    const cents = Math.round(payload.amountHKD * 100);
-    const originalCents = payload.originalAmount
-      ? Math.round(payload.originalAmount * 100)
+    const cents = Math.round(input.amountHKD * 100);
+    const originalCents = input.originalAmount
+      ? Math.round(input.originalAmount * 100)
       : cents;
-    const currency = payload.originalCurrency || 'HKD';
+    const currency = input.originalCurrency || 'HKD';
 
     const expenseResult = await client.query<{ id: string }>(
       `INSERT INTO expenses
@@ -243,12 +244,12 @@ export async function addExpense(payload: {
        RETURNING id`,
       [
         tripId,
-        payload.title,
-        payload.category ?? null,
-        payload.note ?? null,
-        payload.payerId,
+        input.title,
+        input.category ?? null,
+        input.note ?? null,
+        input.payerId,
         cents,
-        payload.date,
+        input.date,
         currency,
         originalCents,
       ]
@@ -256,8 +257,8 @@ export async function addExpense(payload: {
 
     const expenseId = expenseResult.rows[0].id;
 
-    for (const memberId of payload.participantIds) {
-      const customAmount = payload.customSplits?.[memberId];
+    for (const memberId of input.participantIds) {
+      const customAmount = input.customSplits?.[memberId];
       const amountCents = customAmount
         ? Math.round(parseFloat(customAmount) * 100)
         : null; // null means equal split
@@ -281,6 +282,7 @@ export async function addExpense(payload: {
 // Fix #4: Added transaction and ownership check (consistent with updateExpense)
 export async function deleteExpense(code: string, expenseId: string) {
   await enforceRateLimit("mutate", 120, 60_000);
+  const input = parseOrThrow(deleteExpenseSchema, { code, expenseId });
 
   const client = await getClient();
   try {
@@ -288,7 +290,7 @@ export async function deleteExpense(code: string, expenseId: string) {
 
     const tripResult = await client.query<{ id: string }>(
       "SELECT id FROM trips WHERE trip_code = $1",
-      [code]
+      [input.code]
     );
     if (tripResult.rows.length === 0) {
       throw new Error("Trip not found");
@@ -297,7 +299,7 @@ export async function deleteExpense(code: string, expenseId: string) {
 
     const expenseCheck = await client.query(
       "SELECT id FROM expenses WHERE id = $1 AND trip_id = $2",
-      [expenseId, tripId]
+      [input.expenseId, tripId]
     );
     if (expenseCheck.rows.length === 0) {
       throw new Error("Expense not found or does not belong to this trip");
@@ -305,7 +307,7 @@ export async function deleteExpense(code: string, expenseId: string) {
 
     await client.query(
       "DELETE FROM expenses WHERE id = $1 AND trip_id = $2",
-      [expenseId, tripId]
+      [input.expenseId, tripId]
     );
 
     await client.query("COMMIT");
@@ -353,7 +355,7 @@ export async function updateExpense(payload: {
   customSplits?: Record<string, string>;
 }) {
   await enforceRateLimit("mutate", 120, 60_000);
-  parseOrThrow(updateExpenseSchema, payload);
+  const input = parseOrThrow(updateExpenseSchema, payload);
 
   const client = await getClient();
   try {
@@ -362,7 +364,7 @@ export async function updateExpense(payload: {
     // 1. 驗證 trip 存在
     const tripResult = await client.query<{ id: string }>(
       "SELECT id FROM trips WHERE trip_code = $1",
-      [payload.code]
+      [input.code]
     );
     if (tripResult.rows.length === 0) {
       throw new Error("Trip not found");
@@ -372,32 +374,32 @@ export async function updateExpense(payload: {
     // 2. 驗證 expense 屬於此 trip
     const expenseCheck = await client.query(
       "SELECT id FROM expenses WHERE id = $1 AND trip_id = $2",
-      [payload.expenseId, tripId]
+      [input.expenseId, tripId]
     );
     if (expenseCheck.rows.length === 0) {
       throw new Error("Expense not found or does not belong to this trip");
     }
 
     // 2b. 驗證付款人 + 分擔者都屬於呢個旅程（安全：防止跨 trip 注入 member id）
-    const memberIds = Array.from(new Set([payload.payerId, ...payload.participantIds]));
+    const memberIds = Array.from(new Set([input.payerId, ...input.participantIds]));
     const memberCheck = await client.query<{ id: string }>(
       "SELECT id FROM members WHERE trip_id = $1 AND id = ANY($2)",
       [tripId, memberIds]
     );
     const validIds = new Set(memberCheck.rows.map((r) => r.id));
     if (
-      !validIds.has(payload.payerId) ||
-      payload.participantIds.some((id) => !validIds.has(id))
+      !validIds.has(input.payerId) ||
+      input.participantIds.some((id) => !validIds.has(id))
     ) {
       throw new Error("付款人或分擔者唔屬於呢個旅程");
     }
 
     // 3. 更新 expenses 表
-    const cents = Math.round(payload.amountHKD * 100);
-    const originalCents = payload.originalAmount
-      ? Math.round(payload.originalAmount * 100)
+    const cents = Math.round(input.amountHKD * 100);
+    const originalCents = input.originalAmount
+      ? Math.round(input.originalAmount * 100)
       : cents;
-    const currency = payload.originalCurrency || 'HKD';
+    const currency = input.originalCurrency || 'HKD';
 
     await client.query(
       `UPDATE expenses
@@ -412,34 +414,34 @@ export async function updateExpense(payload: {
            updated_at = NOW()
        WHERE id = $9`,
       [
-        payload.title,
-        payload.category ?? null,
-        payload.note ?? null,
-        payload.payerId,
+        input.title,
+        input.category ?? null,
+        input.note ?? null,
+        input.payerId,
         cents,
-        payload.date,
+        input.date,
         currency,
         originalCents,
-        payload.expenseId,
+        input.expenseId,
       ]
     );
 
     // 4. 刪除舊的參與者記錄
     await client.query(
       "DELETE FROM expense_participants WHERE expense_id = $1",
-      [payload.expenseId]
+      [input.expenseId]
     );
 
     // 5. 插入新的參與者記錄
-    for (const memberId of payload.participantIds) {
-      const customAmount = payload.customSplits?.[memberId];
+    for (const memberId of input.participantIds) {
+      const customAmount = input.customSplits?.[memberId];
       const amountCents = customAmount
         ? Math.round(parseFloat(customAmount) * 100)
         : null; // null 表示平均分擔
 
       await client.query(
         "INSERT INTO expense_participants (expense_id, member_id, amount_cents) VALUES ($1, $2, $3)",
-        [payload.expenseId, memberId, amountCents]
+        [input.expenseId, memberId, amountCents]
       );
     }
 

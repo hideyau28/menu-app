@@ -3,6 +3,7 @@ import {
   createTripSchema,
   addExpenseSchema,
   updateExpenseSchema,
+  deleteExpenseSchema,
   renameTripSchema,
   tripCodeSchema,
   parseOrThrow,
@@ -56,7 +57,27 @@ describe("createTripSchema", () => {
   });
 });
 
+describe("deleteExpenseSchema", () => {
+  it("rejects temporary IDs and accepts a UUID with a trimmed trip code", () => {
+    const code = " ABCD2345 ";
+    expect(deleteExpenseSchema.safeParse({ code, expenseId: "temp-123" }).success).toBe(false);
+    expect(parseOrThrow(deleteExpenseSchema, { code, expenseId: UUID_A })).toEqual({
+      code: "ABCD2345", expenseId: UUID_A,
+    });
+  });
+});
+
 describe("addExpenseSchema", () => {
+  it("returns trimmed title and note", () => {
+    const input = validExpense({ title: " 餐飲 ", note: " lunch " });
+    expect(parseOrThrow(addExpenseSchema, input)).toMatchObject({ title: "餐飲", note: "lunch" });
+  });
+
+  it("removes padding longer than the title limit", () => {
+    const input = validExpense({ title: " ".repeat(500_000) + "x" });
+    expect(parseOrThrow(addExpenseSchema, input).title).toBe("x");
+  });
+
   it("accepts a valid expense", () => {
     expect(addExpenseSchema.safeParse(validExpense()).success).toBe(true);
   });
