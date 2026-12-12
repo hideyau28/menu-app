@@ -96,6 +96,15 @@ interface Translations {
   adjustSplit: string;
   payer: string;
   participant: string;
+  whoAmI: string;
+  chooseLater: string;
+  identity: (name?: string) => string;
+  youSuffix: string;
+  iOwe: (amount: string, name: string) => string;
+  owedToMe: (name: string, amount: string) => string;
+  joinedSplit: (name: string) => string;
+  splitUnfilled: (count: number) => string;
+  rateUpdated: (date: Date) => string;
   rateLabel: (code: string) => string;
   autoRate: string;
   rateLoaded: (code: string) => string;
@@ -340,7 +349,16 @@ export const translations: Record<Language, Translations> = {
     adjustSplit: '調整分帳',
     payer: '付款人',
     participant: '一齊分嘅人',
-    rateLabel: (code) => `${code} 兌 HKD 匯率`,
+    whoAmI: '你係邊位？',
+    chooseLater: '遲啲先揀',
+    identity: name => name ? `我係：${name} · 轉` : '我係邊個 · 揀',
+    youSuffix: '（你）',
+    iOwe: (amount, name) => `你要還 ${amount} 俾${name}`,
+    owedToMe: (name, amount) => `${name}要還 ${amount} 俾你`,
+    joinedSplit: name => `${name} 已加入，今筆要計埋佢就喺「調整分帳」揀。`,
+    splitUnfilled: count => `仲有 ${count} 位未填`,
+    rateUpdated: date => `匯率更新於 ${date.getMonth() + 1}月${date.getDate()}日`,
+    rateLabel: code => `1 ${code} = ? HKD`,
     autoRate: '攞最新匯率',
     rateLoaded: (code) => `已更新 ${code} → HKD 匯率`,
     currencyExample: '輸入貨幣代碼（例如 SGD、MYR）',
@@ -593,7 +611,16 @@ export const translations: Record<Language, Translations> = {
     adjustSplit: 'Split options',
     payer: 'Payer',
     participant: 'Participants',
-    rateLabel: (code) => `${code} to HKD rate`,
+    whoAmI: 'Who are you?',
+    chooseLater: 'Choose later',
+    identity: name => name ? `I’m ${name} · Change` : 'Choose who I am',
+    youSuffix: ' (you)',
+    iOwe: (amount, name) => `You owe ${name} ${amount}`,
+    owedToMe: (name, amount) => `${name} owes you ${amount}`,
+    joinedSplit: name => `${name} joined. Select them in “Split options” to include them in this expense.`,
+    splitUnfilled: count => `${count} ${count === 1 ? 'amount' : 'amounts'} missing`,
+    rateUpdated: date => `Rate updated ${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`,
+    rateLabel: code => `1 ${code} = ? HKD`,
     autoRate: 'Get latest rate',
     rateLoaded: (code) => `Updated the ${code} to HKD rate`,
     currencyExample: 'Currency code (e.g. SGD, MYR)',

@@ -9,6 +9,8 @@ import type { Member, TripData } from "../types";
 import { ConfirmModal } from "./ConfirmModal";
 
 type Props = {
+  meId: string | null;
+  onChangeIdentity: () => void;
   trip: Pick<NonNullable<TripData>, "name" | "code" | "members">;
   reloadTrip: (deletedMemberId?: string) => Promise<boolean | undefined>;
   showToast: (message: string, type?: "success" | "error") => void;
@@ -38,7 +40,7 @@ const field = "min-w-0 w-full rounded-xl border border-white/20 bg-night-asphalt
 const action = "min-h-11 shrink-0 px-2 text-route-cyan disabled:opacity-40";
 const danger = "min-h-11 w-full rounded-xl border border-red-400/40 text-red-400 disabled:opacity-40";
 
-export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose, onCopy, onRename, onRotated }: Props) {
+export function TripSettingsSheet({ meId, onChangeIdentity, trip, reloadTrip, showToast, onClose, onCopy, onRename, onRotated }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
   const { code, members } = trip;
@@ -125,6 +127,10 @@ export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose, onCopy
           <h2 id="settings-title" className="text-lg font-bold">{t.tripSettings}</h2>
           <button className={action} disabled={busy} onClick={onClose}>{t.closeSettings}</button>
         </header>
+        <button disabled={busy} onClick={onChangeIdentity}
+          className="mb-3 min-h-11 w-full break-all rounded-xl bg-elevated-ink px-3 text-left font-semibold text-route-cyan">
+          {t.identity(members.find(member => member.id === meId)?.name)}
+        </button>
         <div className="mb-4 rounded-xl bg-elevated-ink p-3">
           <div className="flex items-center justify-between gap-2">
             <span className="truncate font-semibold">{trip.name}</span>

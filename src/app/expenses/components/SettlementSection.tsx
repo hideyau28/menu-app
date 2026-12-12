@@ -10,6 +10,7 @@ export type Settlement = { from: string; to: string; fromId: string; toId: strin
 
 interface SettlementSectionProps {
   settlements: Settlement[];
+  meId: string | null;
   members: Member[];
   onRecordPayment: (settlement: Settlement) => void;
   onRefresh?: () => Promise<boolean | undefined>;
@@ -20,6 +21,7 @@ interface SettlementSectionProps {
 
 // 建議還款方案：最少交易結算 + 記錄還款
 export function SettlementSection({
+  meId,
   settlements,
   members,
   onRecordPayment,
@@ -114,9 +116,9 @@ export function SettlementSection({
                     >
                       {getAvatarText(s.from)}
                     </div>
-                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-route-magenta">{s.from}</span>
+                    <span className="min-w-0 flex-1 break-all text-sm font-medium text-route-magenta">{s.from}{s.fromId === meId && t.youSuffix}</span>
                     <ArrowRight className="h-4 w-4 flex-shrink-0 text-route-magenta" aria-hidden="true" />
-                    <span className="min-w-0 flex-1 truncate text-right text-sm font-medium text-route-cyan">{s.to}</span>
+                    <span className="min-w-0 flex-1 break-all text-right text-sm font-medium text-route-cyan">{s.to}{s.toId === meId && t.youSuffix}</span>
                     <div
                       className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-cloud-white ring-2 ring-route-cyan/50"
                       style={avatarStyle(toIdx)}

@@ -7,6 +7,7 @@ import type { Member } from "../types";
 
 interface BalancesSectionProps {
   byMember: ReturnType<typeof summarizeSpending>["byMember"];
+  meId: string | null;
   members: Member[];
   balances: Record<string, number>;
   expanded: boolean;
@@ -14,7 +15,7 @@ interface BalancesSectionProps {
 }
 
 // 結餘狀況：每位成員嘅淨結餘 + 墊支/消費比例條
-export function BalancesSection({ byMember, members, balances, expanded, onToggle }: BalancesSectionProps) {
+export function BalancesSection({ meId, byMember, members, balances, expanded, onToggle }: BalancesSectionProps) {
   const { t } = useTranslation();
 
   const panelId = "balances-section-panel";
@@ -56,7 +57,7 @@ export function BalancesSection({ byMember, members, balances, expanded, onToggl
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap justify-between items-center gap-x-2">
-                      <span className="truncate font-medium text-cloud-white">{member.name}</span>
+                      <span className="min-w-0 break-all font-medium text-cloud-white">{member.name}{member.id === meId && t.youSuffix}</span>
                       <span className={`font-mono text-sm font-bold ${settled ? "text-mist-blue" : bal > 0 ? "text-route-cyan" : "text-route-magenta"}`}>
                         {settled ? t.even : `${bal > 0 ? t.status_get : t.status_pay} ${formatHKD(Math.abs(bal))}`}
                       </span>

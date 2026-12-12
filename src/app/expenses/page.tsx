@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState, useRef, useOptimistic, useTransition } from "react";
+import { Suspense, useEffect, useEffectEvent, useMemo, useState, useRef, useOptimistic, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { actionMessage, hasDuplicateNames, rolloverDate, unwrapForDisplay as unwrap } from "./components/presentation";
 import { SlowNotice } from "./components/SlowNotice";
@@ -10,7 +10,8 @@ import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check
 import { useTranslation } from '@/contexts/LanguageContext';
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
 import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
-import { resolvePayerId } from '@/lib/payer';
+import { defaultCurrency, pickFillTarget, reconcileParticipants, resolveDefaultPayer } from "@/lib/expenseDefaults";
+import { IdentitySheet } from "./components/IdentitySheet";
 import { formatHKD } from "@/lib/formatHKD";
 import { isSettlementRecord, excludeSettlements, summarizeSpending } from "@/lib/settlement-records";
 import { computeBalances, computeSettlements } from '@/lib/settlement';
@@ -52,6 +53,22 @@ function ExpensesPageContent() {
   );
 }
 
+function readPreference(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function savePreference(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Private browsing or quota limits leave the current session usable.
+  }
+}
+
 function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCode }: {
   rotated: boolean;
   setRotatedCode: (code: string | null) => void;
@@ -84,6 +101,11 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   const [date, setDate] = useState(todayLocalISODate);
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
+  const [meId, setMeId] = useState<string | null>(null);
+  const [choosingIdentity, setChoosingIdentity] = useState(false);
+  const lastCurrency = useRef("HKD");
+  const [updatedAt, setUpdatedAt] = useState<Record<string, number>>({});
+  const pendingRates = useRef(new Map<string, symbol>());
   const [payerId, setPayerId] = useState("");
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [currency, setCurrency] = useState<string>('HKD');
@@ -223,9 +245,6 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           // 記住呢個旅程，俾首頁 `/` 下次直接 resume
           // （修正：之前 BottomNav 係死碼，冇人寫呢個 cookie，所以 resume 從來唔 work）
           document.cookie = `last_trip_code=${res.code}; path=/; max-age=2592000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
-          // 預設填入第一個成員並全選參與者
-          setPayerId(prev => resolvePayerId(prev, res.members));
-          setParticipantIds(res.members.map((m) => m.id));
         } else {
           // DB 沒資料 (Code 錯誤或被刪除) -> 清空，顯示建立畫面
           setData(null);
@@ -253,7 +272,16 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   // Load exchange rates from localStorage
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const savedRates = localStorage.getItem('tripUtility_exchangeRates');
+      const savedRates = readPreference('tripUtility_exchangeRates');
+      const timestamps = readPreference("tripUtility_exchangeRatesUpdatedAt");
+      if (timestamps) {
+        try {
+          const parsed = JSON.parse(timestamps);
+          if (parsed && typeof parsed === "object") setUpdatedAt(parsed);
+        } catch (error) {
+          logger.error("Invalid rate timestamps", error);
+        }
+      }
       if (savedRates) {
         try {
           setExchangeRates(JSON.parse(savedRates));
@@ -262,7 +290,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
         }
       }
       // #9: Load recent trips
-      const saved = localStorage.getItem('tripUtility_recentTrips');
+      const saved = readPreference('tripUtility_recentTrips');
       if (saved) {
         try { setRecentTrips(JSON.parse(saved)); } catch {}
       }
@@ -300,6 +328,12 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     }
   }, [exchangeRates]);
 
+  useEffect(() => {
+    if (Object.keys(updatedAt).length) {
+      savePreference("tripUtility_exchangeRatesUpdatedAt", JSON.stringify(updatedAt));
+    }
+  }, [updatedAt]);
+
   // Reset custom splits when participants change or split mode changes
   // Fix #2: Use functional update to avoid stale closure
   useEffect(() => {
@@ -318,13 +352,13 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   useEffect(() => {
     if (editingExpenseId === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') handleCancelEdit();
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) handleCancelEdit();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
     // handleCancelEdit reads latest state via closure recreated each render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [editingExpenseId]);
+  }, [editingExpenseId, meId, data?.members]);
 
   // Auto-open the split adjustment disclosure + flash form ring when entering edit mode
   useEffect(() => {
@@ -343,21 +377,15 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     // A committed deletion must survive even if the following refetch fails.
     if (deletedMemberId && data) {
       reloadVersion.current++;
-      const members = data.members.filter(member => member.id !== deletedMemberId);
       setData(current => current && {
         ...current, members: current.members.filter(member => member.id !== deletedMemberId),
       });
-      setPayerId(previous => resolvePayerId(previous, members));
-      setParticipantIds(previous => previous.filter(id => id !== deletedMemberId));
     }
     const version = reloadVersion.current;
     try {
       const res = await getTripByCode(code);
       if (res && version === reloadVersion.current) {
         setData(res);
-        setPayerId(previous => resolvePayerId(previous, res.members));
-        const validIds = new Set(res.members.map(member => member.id));
-        setParticipantIds(previous => previous.filter(id => validIds.has(id)));
         setPaymentNeedsRefresh(false);
         return true;
       }
@@ -548,8 +576,9 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 
         setAmount("");
         setNote("");
-        setCurrency('HKD'); // Reset to HKD
-        setCustomCurrency(''); // Clear custom currency
+        lastCurrency.current = finalCurrency;
+        savePreference(`tripUtility_lastCurrency_${data.code}`, finalCurrency);
+        setPayerId(resolveDefaultPayer(data.members, meId));
         setSplitMode('equal'); // Reset split mode
         setCustomSplits({}); // Clear custom splits
         // 重新全選所有參與者
@@ -709,11 +738,10 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     setEditRate(null);
     setDate(todayLocalISODate());
     setCategory("dining");
-    setPayerId(data?.members[0]?.id ?? "");
+    setPayerId(resolveDefaultPayer(data?.members ?? [], meId));
     setAmount("");
     setNote("");
-    setCurrency('HKD');
-    setCustomCurrency(''); // Clear custom currency
+    restoreCurrency(lastCurrency.current);
     setSplitMode('equal');
     setCustomSplits({});
     if (data) {
@@ -981,27 +1009,87 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   // Format date for display - Localized
   const formatDate = (dateString: string) => formatExpenseDate(dateString, language);
 
+  const restoreCurrency = (saved: string) => {
+    const predefined = CURRENCIES.some(c => c.code === saved);
+    setCurrency(predefined ? saved : "OTHER");
+    setCustomCurrency(predefined ? "" : saved);
+  };
+
+  const storeRate = (key: string, value: string) => {
+    const timestamp = Date.now();
+    setExchangeRates(prev => ({ ...prev, [key]: value }));
+    setUpdatedAt(prev => ({ ...prev, [key]: timestamp }));
+  };
+
   // #10: Auto-fetch exchange rate
   const fetchExchangeRate = async (currencyCode: string) => {
     if (!currencyCode || currencyCode === 'HKD' || currencyCode === 'OTHER') return;
+    if (pendingRates.current.has(currencyCode)) return;
+    const request = Symbol();
+    pendingRates.current.set(currencyCode, request);
     setFetchingRate(true);
     try {
       const res = await fetch(`https://api.exchangerate-api.com/v4/latest/${currencyCode}`);
       if (!res.ok) throw new Error('API error');
       const data = await res.json();
       const rate = data.rates?.HKD;
+      if (pendingRates.current.get(currencyCode) !== request) return;
       if (rate) {
-        setExchangeRates(prev => ({ ...prev, [currencyCode]: rate.toString() }));
+        storeRate(currencyCode, rate.toString());
         showToast(t.rateLoaded(currencyCode));
       } else {
         showToast(t.rateFailed, "error");
       }
     } catch {
-      showToast(t.rateFailed, "error");
+      if (pendingRates.current.get(currencyCode) === request) showToast(t.rateFailed, "error");
     } finally {
-      setFetchingRate(false);
+      if (pendingRates.current.get(currencyCode) === request) pendingRates.current.delete(currencyCode);
+      setFetchingRate(pendingRates.current.size > 0);
     }
   };
+
+  const requestMissingRate = (key: string) => {
+    if (!editingExpenseId && /^[A-Z]{3}$/.test(key) && key !== "HKD" && !exchangeRates[key]) {
+      void fetchExchangeRate(key);
+    }
+  };
+
+  // TripExpenses is keyed by code. Initial loads and focus/retry reloads share this path.
+  const priorIds = useRef<string[] | null>(null);
+  const syncMembers = useEffectEvent((trip: NonNullable<TripData>) => {
+    const previous = priorIds.current;
+    const ids = trip.members.map(member => member.id);
+    priorIds.current = ids;
+    if (!previous) {
+      const saved = readPreference(`tripUtility_me_${trip.code}`);
+      const me = saved && ids.includes(saved) ? saved : null;
+      setMeId(me);
+      setChoosingIdentity(!me && ids.length >= 2);
+      setPayerId(resolveDefaultPayer(trip.members, me));
+      setParticipantIds(ids);
+      const currency = defaultCurrency(readPreference(`tripUtility_lastCurrency_${trip.code}`));
+      lastCurrency.current = currency;
+      restoreCurrency(currency);
+      requestMissingRate(currency);
+      return;
+    }
+
+    if (meId && !ids.includes(meId)) setMeId(null);
+    if (!ids.includes(payerId)) setPayerId(resolveDefaultPayer(trip.members, meId));
+    if (editingExpenseId) {
+      // Never broaden an existing expense during a background refresh.
+      setParticipantIds(participantIds.filter(id => ids.includes(id)));
+      return;
+    }
+    const next = reconcileParticipants(participantIds, previous, ids);
+    setParticipantIds(next);
+    for (const member of trip.members) {
+      if (!previous.includes(member.id) && !next.includes(member.id)) showToast(t.joinedSplit(member.name));
+    }
+  });
+  useEffect(() => {
+    if (data) syncMembers(data);
+  }, [data]);
 
   // #1: Join trip by code
   const handleJoinTrip = () => {
@@ -1103,6 +1191,11 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     }
   };
 
+  const mySettlement = settlements.find(s => s.fromId === meId || s.toId === meId);
+  const currentCurrency = getFinalCurrency();
+  const rateDate = new Date(updatedAt[currentCurrency]);
+  const addLabel = currentCurrency === "HKD" || currentCurrency === "OTHER"
+    ? t.logExpense : `${t.logExpense} · ${currentCurrency}`;
   const dateLabel = date === todayISO ? t.today : formatDate(date);
   const dateChip = <span className={date === todayISO ? undefined : "text-signal-amber"}>{dateLabel}</span>;
   const splitLabel = splitMode === 'equal'
@@ -1118,8 +1211,20 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
         backgroundAttachment: 'fixed',
       }}
     >
+      {choosingIdentity && (
+        <IdentitySheet members={data.members} onSkip={() => setChoosingIdentity(false)}
+          onChoose={id => {
+            savePreference(`tripUtility_me_${data.code}`, id);
+            setMeId(id);
+            if (!editingExpenseId) setPayerId(id);
+            setChoosingIdentity(false);
+          }} />
+      )}
       {settingsOpen && (
-        <TripSettingsSheet trip={data} reloadTrip={reloadTrip} onRotated={setRotatedCode}
+        <TripSettingsSheet meId={meId} onChangeIdentity={() => {
+          setSettingsOpen(false);
+          setChoosingIdentity(true);
+        }} trip={data} reloadTrip={reloadTrip} onRotated={setRotatedCode}
           onRename={() => {
             setSettingsOpen(false);
             setNameDraft(data.name);
@@ -1259,6 +1364,13 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
             <p className="mt-2 hidden text-xs text-mist-blue lg:block">
               🔓 {t.shareWarning}
             </p>
+            {mySettlement && (
+              <p className="mt-1 break-words text-sm font-medium text-route-cyan">
+                {mySettlement.fromId === meId
+                  ? t.iOwe(formatHKD(mySettlement.amount), mySettlement.to)
+                  : t.owedToMe(mySettlement.from, formatHKD(mySettlement.amount))}
+              </p>
+            )}
             {rotated && (
               <button className="mt-2 min-h-11 w-full rounded-xl bg-route-cyan font-bold text-night-asphalt"
                 onClick={async () => { if (await handleShareLink()) setRotatedCode(null); }}>
@@ -1345,6 +1457,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                    onChange={(e) => {
                      const newCurrency = e.target.value;
                      setCurrency(newCurrency);
+                     requestMissingRate(newCurrency);
                      if (newCurrency === 'OTHER') {
                        setCustomCurrency('');
                      }
@@ -1388,6 +1501,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                  placeholder={t.currencyExample}
                  aria-label={t.enterCurrencyCode}
                  value={customCurrency}
+                 onBlur={() => requestMissingRate(getFinalCurrency())}
                  onChange={(e) => setCustomCurrency(e.target.value.toUpperCase())}
                  className="w-full rounded-xl border border-white/10 bg-elevated-ink p-3 text-base text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
                  maxLength={5}
@@ -1405,7 +1519,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                  )}
                  <div className={activeEditRate ? "hidden" : "flex items-center gap-2"}>
                    <span className="whitespace-nowrap rounded-md bg-signal-amber/15 px-2 py-1 font-mono text-xs font-bold text-signal-amber">
-                     {getFinalCurrency()}→HKD
+                     {t.rateLabel(currentCurrency)}
                    </span>
                    <input
                      type="number"
@@ -1415,10 +1529,9 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                      value={exchangeRates[getFinalCurrency()] || ''}
                      onChange={(e) => {
                        const code = getFinalCurrency();
-                       setExchangeRates(prev => ({
-                         ...prev,
-                         [code]: e.target.value,
-                       }));
+                       pendingRates.current.delete(code);
+                       setFetchingRate(pendingRates.current.size > 0);
+                       storeRate(code, e.target.value);
                      }}
                      className="min-h-11 min-w-11 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-base text-cloud-white focus:border-signal-amber focus:outline-none"
                      aria-label={t.rateLabel(getFinalCurrency())}
@@ -1433,6 +1546,9 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                      {fetchingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCw className="w-4 h-4" />}
                    </button>
                  </div>
+                 {!activeEditRate && exchangeRates[currentCurrency] && Number.isFinite(rateDate.getTime()) && (
+                   <p className="text-xs text-mist-blue">{t.rateUpdated(rateDate)}</p>
+                 )}
                  {amount && calculateHKD() > 0 && (
                    <div className="pr-1 text-right font-mono text-xs text-signal-amber">
                      ≈ {formatHKD(calculateHKD())}
@@ -1507,10 +1623,10 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                <button
                  onClick={handleAddExpense}
                  disabled={submitting || isPending}
-                 aria-label={t.logExpense}
+                 aria-label={addLabel}
                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-tl-2xl rounded-br-2xl rounded-tr-md rounded-bl-md bg-route-cyan py-3.5 text-base font-extrabold tracking-tight text-night-asphalt shadow-[0_0_20px_rgba(94,235,255,0.4)] transition-all hover:bg-route-cyan/90 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt disabled:opacity-50 motion-reduce:active:scale-100"
                >
-                 {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> {t.adding}</> : (<>{t.logExpense}<ArrowRight className="h-4 w-4" aria-hidden="true" /></>)}
+                 {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> {t.adding}</> : (<>{addLabel}<ArrowRight className="h-4 w-4" aria-hidden="true" /></>)}
                </button>
              )}
              {isPending && <SlowNotice />}
@@ -1694,15 +1810,17 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                       const allocated = splitTotalCents(customSplits);
                       const diffCents = splitDifferenceCents(total, customSplits);
                       const difference = formatHKD(Math.abs(diffCents) / 100);
-                      const targetId = participantIds[participantIds.length - 1];
+                      const targetId = pickFillTarget(participantIds, customSplits);
+                      if (!targetId) return null;
+                      const blankCount = participantIds.filter(id => !customSplits[id]?.trim()).length;
                       const target = data.members.find(m => m.id === targetId);
                       const canFill = diffCents !== 0 && fillRemainder(total, customSplits, targetId) !== null;
 
                       return (
                         <div className="mt-2 space-y-2 text-xs">
-                          <div aria-live="polite" className={`font-mono ${diffCents === 0 ? 'text-route-cyan' : 'text-route-magenta'}`}>
+                          <div aria-live="polite" className={`font-mono ${!blankCount && diffCents === 0 ? 'text-route-cyan' : 'text-route-magenta'}`}>
                             {t.splitAllocated(formatHKD(allocated / 100), formatHKD(toCents(total) / 100))}{' '}
-                            {diffCents === 0 ? t.splitBalanced : diffCents > 0 ? t.splitShort(difference) : t.splitOver(difference)}
+                            {blankCount ? t.splitUnfilled(blankCount) : diffCents === 0 ? t.splitBalanced : diffCents > 0 ? t.splitShort(difference) : t.splitOver(difference)}
                           </div>
                           {diffCents !== 0 && target && (
                             <div className="flex flex-wrap items-center gap-2">
@@ -1733,6 +1851,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           {/* Settlement Plan Section - hide when no expenses */}
           {optimisticExpenses.length > 0 && (
             <SettlementSection
+              meId={meId}
               settlements={settlements.map(s => ({ ...s, amountHKD: Math.round(s.amount * 100) / 100 }))}
               members={data.members}
               onRecordPayment={handleRecordPayment}
@@ -1807,6 +1926,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           {/* Balances Section - hide when no expenses */}
           {optimisticExpenses.length > 0 && (
             <BalancesSection
+              meId={meId}
               byMember={spending.byMember}
               members={data.members}
               balances={balances}
