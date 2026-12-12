@@ -167,6 +167,7 @@ export function RecordsList({
                           <div className="text-right flex items-center gap-0.5 flex-shrink-0">
                             <div className="font-bold text-sm mr-1">${e.amountHKD.toFixed(1)}</div>
                             <button
+                              disabled={e.id.startsWith("temp-")}
                               onClick={() => onEdit(e)}
                               className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg text-mist-blue transition-colors hover:bg-signal-amber/15 hover:text-signal-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-amber"
                               aria-label="編輯記錄"
@@ -175,6 +176,7 @@ export function RecordsList({
                               ✏️
                             </button>
                             <button
+                              disabled={e.id.startsWith("temp-")}
                               onClick={() => onDelete(e.id)}
                               className="min-w-11 min-h-11 flex items-center justify-center hover:bg-red-500/20 rounded-lg transition-colors text-gray-400 hover:text-red-400"
                               aria-label="刪除記錄"

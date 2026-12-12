@@ -6,8 +6,8 @@ import { createTrip, getTripByCode, addExpense, deleteExpense, updateExpense, re
 import { toast, Toaster } from 'sonner';
 import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check, Copy, Loader2, Pencil, ArrowRight } from 'lucide-react';
 import { useTranslation } from '@/contexts/LanguageContext';
-import { format } from 'date-fns';
-import { enUS, zhTW } from 'date-fns/locale';
+import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
+import { resolvePayerId } from '@/lib/payer';
 import { logger } from '@/lib/logger';
 import { applyExpenseOptimistic, type TripData, type ExpenseItem } from "./types";
 import {
@@ -32,15 +32,27 @@ import { FavoritesModal } from "./components/FavoritesModal";
 import { TripCreatedScreen } from "./components/TripCreatedScreen";
 
 function ExpensesPageContent() {
+  const code = useSearchParams().get("code");
+  // 旅程切換時重設表單，建立成功提示就要保留到跳轉後。
+  const [createdCode, setCreatedCode] = useState<string | null>(null);
+  return (
+    <TripExpenses key={code} code={code} justCreated={!!code && createdCode === code}
+      setCreatedCode={setCreatedCode} />
+  );
+}
+
+function TripExpenses({ code, justCreated, setCreatedCode }: {
+  code: string | null;
+  justCreated: boolean;
+  setCreatedCode: (code: string | null) => void;
+}) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const code = searchParams.get("code");
   const { language, setLanguage, t } = useTranslation();
 
   // State
   const [data, setData] = useState<TripData | null>(null);
   // Optimistic 層：渲染由 optimisticExpenses 出發，即時反映新增/改/刪
-  const [, startTransition] = useTransition();
+  const [isPending, startTransition] = useTransition();
   const [optimisticExpenses, applyOptimistic] = useOptimistic(
     data?.expenses ?? [],
     applyExpenseOptimistic,
@@ -51,12 +63,10 @@ function ExpensesPageContent() {
   // Create Trip State
   const [tripName, setTripName] = useState("");
   const [memberNames, setMemberNames] = useState<string[]>(["", ""]);
-  // 啱啱建立完旅程 -> 先顯示 TripCreatedScreen，逼旅程碼離開部機先入記帳頁
-  const [justCreated, setJustCreated] = useState(false);
 
   // Expense Input State
   const [category, setCategory] = useState("dining");
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayLocalISODate);
   const [note, setNote] = useState("");
   const [amount, setAmount] = useState("");
   const [payerId, setPayerId] = useState("");
@@ -71,6 +81,7 @@ function ExpensesPageContent() {
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
 
   // UI States
+  const inFlight = useRef<boolean>(false);
   const [submitting, setSubmitting] = useState(false);
   const [joinCode, setJoinCode] = useState("");
   const [recentTrips, setRecentTrips] = useState<Array<{ code: string; name: string; date: string }>>([]);
@@ -159,11 +170,8 @@ function ExpensesPageContent() {
           // （修正：之前 BottomNav 係死碼，冇人寫呢個 cookie，所以 resume 從來唔 work）
           document.cookie = `last_trip_code=${res.code}; path=/; max-age=2592000; samesite=lax`;
           // 預設填入第一個成員並全選參與者
-          if (res.members.length > 0) {
-            setPayerId(prev => prev || res.members[0].id);
-            // 預設全選所有成員
-            setParticipantIds(res.members.map((m) => m.id));
-          }
+          setPayerId(prev => resolvePayerId(prev, res.members));
+          setParticipantIds(res.members.map((m) => m.id));
         } else {
           // DB 沒資料 (Code 錯誤或被刪除) -> 清空，顯示建立畫面
           setData(null);
@@ -212,8 +220,7 @@ function ExpensesPageContent() {
   // #9: Save current trip to recent trips list (also re-syncs on rename via data.name dep)
   useEffect(() => {
     if (data && typeof window !== 'undefined') {
-      // Local date (en-CA gives YYYY-MM-DD format in local timezone)
-      const entry = { code: data.code, name: data.name, date: new Date().toLocaleDateString('en-CA') };
+      const entry = { code: data.code, name: data.name, date: todayLocalISODate() };
       setRecentTrips(prev => {
         const filtered = prev.filter(t => t.code !== data.code);
         const updated = [entry, ...filtered].slice(0, 10);
@@ -350,8 +357,7 @@ function ExpensesPageContent() {
       const res = await createTrip(trimmedName, members);
       clearTimeout(safetyTimer);
       // 成功後直接跳轉，不需要存 localStorage，因為跳轉後的 URL 包含 code，會觸發上面的 useEffect
-      // router.replace 係同一條 route，唔會 unmount，所以呢個 flag 過得到跳轉
-      setJustCreated(true);
+      setCreatedCode(res.code);
       router.replace(`/expenses?code=${res.code}`);
     } catch (e) {
       clearTimeout(safetyTimer);
@@ -386,6 +392,7 @@ function ExpensesPageContent() {
 
   // 4. 新增支出 (Add Expense)
   const handleAddExpense = async () => {
+    if (inFlight.current) return;
     if (!data) return;
     if (!amount || !payerId || participantIds.length === 0) {
       showToast(t.errMissingFields, "error");
@@ -460,10 +467,11 @@ function ExpensesPageContent() {
       originalAmount: amountValue,
     };
 
+    inFlight.current = true;
     startTransition(async () => {
-      applyOptimistic({ type: 'add', expense: tempExpense }); // 即時顯示
-      setSubmitting(true);
       try {
+        applyOptimistic({ type: 'add', expense: tempExpense }); // 即時顯示
+        setSubmitting(true);
         await addExpense({
           code: data.code,
           title: tempExpense.title,
@@ -496,6 +504,7 @@ function ExpensesPageContent() {
         const msg = e instanceof Error ? e.message : "新增失敗";
         showToast(msg, "error");
       } finally {
+        inFlight.current = false;
         setSubmitting(false);
       }
     });
@@ -586,6 +595,9 @@ function ExpensesPageContent() {
   // 7. 取消編輯 (Cancel Edit)
   const handleCancelEdit = () => {
     setEditingExpenseId(null);
+    setDate(todayLocalISODate());
+    setCategory("dining");
+    setPayerId(data?.members[0]?.id ?? "");
     setAmount("");
     setNote("");
     setCurrency('HKD');
@@ -600,6 +612,7 @@ function ExpensesPageContent() {
 
   // 8. 更新支出 (Update Expense)
   const handleUpdateExpense = async () => {
+    if (inFlight.current) return;
     if (!data || !editingExpenseId) return;
 
     // 驗證必填欄位
@@ -676,10 +689,11 @@ function ExpensesPageContent() {
       originalAmount: amountValue,
     };
 
+    inFlight.current = true;
     startTransition(async () => {
-      applyOptimistic({ type: 'update', expense: updatedExpense }); // 即時反映
-      setSubmitting(true);
       try {
+        applyOptimistic({ type: 'update', expense: updatedExpense }); // 即時反映
+        setSubmitting(true);
         await updateExpense({
           code: data.code,
           expenseId: editingExpenseId,
@@ -703,6 +717,7 @@ function ExpensesPageContent() {
         const msg = e instanceof Error ? e.message : "更新失敗";
         showToast(msg, "error");
       } finally {
+        inFlight.current = false;
         setSubmitting(false);
       }
     });
@@ -956,12 +971,7 @@ function ExpensesPageContent() {
   // No auto-expand logic to allow full collapse
 
   // Format date for display - Localized
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return format(date, language === 'en' ? 'MMM d' : 'M月d日', {
-      locale: language === 'en' ? enUS : zhTW
-    });
-  };
+  const formatDate = (dateString: string) => formatExpenseDate(dateString, language);
 
   // #10: Auto-fetch exchange rate
   const fetchExchangeRate = async (currencyCode: string) => {
@@ -1081,7 +1091,7 @@ function ExpensesPageContent() {
             showToast("複製失敗，請手動抄低", "error");
           }
         }}
-        onEnter={() => setJustCreated(false)}
+        onEnter={() => setCreatedCode(null)}
       />
     );
   }
@@ -1105,7 +1115,7 @@ function ExpensesPageContent() {
     FORM: semantic HTML/CSS/SVG — never the generated comp as a raster UI.
   */
 
-  const todayISO = new Date().toISOString().slice(0, 10);
+  const todayISO = todayLocalISODate();
 
   return (
     <div
@@ -1482,7 +1492,7 @@ function ExpensesPageContent() {
                       <input
                         type="date"
                         value={date}
-                        onChange={(e) => setDate(e.target.value)}
+                        onChange={(e) => { if (e.target.value) setDate(e.target.value); }}
                         className="h-[44px] w-full appearance-none rounded-lg border border-white/10 bg-elevated-ink px-3 text-[14px] font-medium leading-normal text-cloud-white focus:border-route-cyan focus:outline-none"
                       />
                     </label>
@@ -1663,14 +1673,14 @@ function ExpensesPageContent() {
                <div className="space-y-2">
                  <button
                    onClick={handleUpdateExpense}
-                   disabled={submitting}
+                   disabled={submitting || isPending}
                    className="flex w-full items-center justify-center gap-2 rounded-tl-2xl rounded-br-2xl rounded-tr-md rounded-bl-md bg-signal-amber py-3.5 text-base font-bold text-night-asphalt shadow-[0_0_20px_rgba(255,184,77,0.35)] transition-colors hover:bg-signal-amber/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-amber focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt disabled:opacity-50"
                  >
-                   {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> 更新中...</> : '更新記錄'}
+                   {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> 更新中...</> : '更新記錄'}
                  </button>
                  <button
                    onClick={handleCancelEdit}
-                   disabled={submitting}
+                   disabled={submitting || isPending}
                    className="w-full rounded-xl border border-white/10 bg-elevated-ink py-3 font-bold text-cloud-white transition-colors hover:bg-white/10 disabled:opacity-50"
                  >
                    取消編輯
@@ -1679,11 +1689,11 @@ function ExpensesPageContent() {
              ) : (
                <button
                  onClick={handleAddExpense}
-                 disabled={submitting}
+                 disabled={submitting || isPending}
                  aria-label={language === 'zh' ? '記低呢筆' : t.addRecord}
                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-tl-2xl rounded-br-2xl rounded-tr-md rounded-bl-md bg-route-cyan py-3.5 text-base font-extrabold tracking-tight text-night-asphalt shadow-[0_0_20px_rgba(94,235,255,0.4)] transition-all hover:bg-route-cyan/90 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt disabled:opacity-50 motion-reduce:active:scale-100"
                >
-                 {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> 新增中...</> : (<>{language === 'zh' ? '記低呢筆' : t.addRecord}<ArrowRight className="h-4 w-4" aria-hidden="true" /></>)}
+                 {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> 新增中...</> : (<>{language === 'zh' ? '記低呢筆' : t.addRecord}<ArrowRight className="h-4 w-4" aria-hidden="true" /></>)}
                </button>
              )}
           </div>
