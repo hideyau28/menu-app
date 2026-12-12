@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { logger } from '@/lib/logger';
 import { query } from '@/lib/db';
 
 // Force dynamic rendering to prevent caching
@@ -6,33 +7,17 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   const startTime = Date.now();
-  let attempt = 0;
-  let lastError: Error | null = null;
-
   // Retry logic: try up to 2 times
-  for (attempt = 1; attempt <= 2; attempt++) {
+  for (let attempt = 1; attempt <= 2; attempt++) {
     try {
       // Execute a simple query to wake up the database
       await query('SELECT 1');
 
-      const duration = Date.now() - startTime;
-
-      return NextResponse.json({
-        status: 'ok',
-        time: new Date().toISOString(),
-        message: 'Database connection successful',
-        attempt,
-        duration: `${duration}ms`
-      });
+      logger.info("Health check succeeded", { attempt, duration: Date.now() - startTime });
+      return NextResponse.json({ status: "ok" });
     } catch (error) {
-      lastError = error instanceof Error ? error : new Error('Unknown error');
-
-      // Log the error with attempt number
-      console.error(`Health check attempt ${attempt} failed:`, {
-        error: lastError.message,
-        code: (error as NodeJS.ErrnoException)?.code,
-        errno: (error as NodeJS.ErrnoException)?.errno,
-      });
+      const lastError = error instanceof Error ? error : new Error("Unknown error");
+      logger.error("Health check failed", { attempt, duration: Date.now() - startTime, error });
 
       // If this was the first attempt and we got a connection error, wait and retry
       if (attempt === 1) {
@@ -44,7 +29,6 @@ export async function GET() {
           (error as NodeJS.ErrnoException)?.code === 'ETIMEDOUT';
 
         if (isConnectionError) {
-          console.log('Connection error detected, waiting 2s before retry...');
           await new Promise(resolve => setTimeout(resolve, 2000));
           continue; // Retry
         }
@@ -55,18 +39,5 @@ export async function GET() {
     }
   }
 
-  // All attempts failed
-  const duration = Date.now() - startTime;
-
-  return NextResponse.json(
-    {
-      status: 'error',
-      time: new Date().toISOString(),
-      message: lastError?.message || 'Database connection failed',
-      attempts: attempt,
-      duration: `${duration}ms`,
-      code: (lastError as NodeJS.ErrnoException)?.code,
-    },
-    { status: 503 } // Service Unavailable (temporary)
-  );
+  return NextResponse.json({ status: "error" }, { status: 503 });
 }
