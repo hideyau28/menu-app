@@ -52,6 +52,11 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 - localStorage keys in use (renaming loses user data): `tripUtility_recentTrips`, `tripUtility_exchangeRates` (`tripUtility_paidSettlements_<code>` is legacy, unused).
 - Rates come from `api.exchangerate-api.com` (client fetch, can fail); keep the manual exchange-rate fallback.
 
+## Mobile first
+
+- Users are friend groups on iPhone Safari, often on roaming data. Design, review and verify every UI change at 375×667 first; desktop is secondary (user decision 2026-12-12).
+- The most frequent action (add an expense) must be reachable without scrolling or hidden behind the keyboard; touch targets ≥44px; form inputs ≥16px.
+
 ## Copy
 
 - UI text in natural Hong Kong Cantonese; avoid Mainland phrasing and stiff formal tone. Strings live in `contexts/LanguageContext.tsx`; add both languages together.
