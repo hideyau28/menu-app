@@ -236,3 +236,31 @@ describe("parseOrThrow", () => {
     );
   });
 });
+
+for (const [name, schema] of [["add", addExpenseSchema], ["update", updateExpenseSchema]] as const) {
+  describe(name + " settlement", () => {
+    const payment = validExpense({
+      expenseId: UUID_B, category: "settlement", title: "還款",
+      originalCurrency: "HKD", originalAmount: 100, participantIds: [UUID_B],
+    });
+
+    it("accepts a payment to one other member", () => {
+      expect(schema.safeParse(payment).success).toBe(true);
+    });
+
+    it.each([
+      { participantIds: [] },
+      { participantIds: [UUID_B, "33333333-3333-4333-8333-333333333333"] },
+      { participantIds: [UUID_A] },
+      { customSplits: { [UUID_B]: "100" } },
+    ])("rejects malformed payment %j", (override) => {
+      expect(() => parseOrThrow(schema, { ...payment, ...override })).toThrow("還款記錄格式唔啱");
+    });
+
+    it("still accepts ordinary custom expenses including the payer", () => {
+      expect(schema.safeParse(validExpense({
+        expenseId: UUID_B, customSplits: { [UUID_A]: "60", [UUID_B]: "40" },
+      })).success).toBe(true);
+    });
+  });
+}

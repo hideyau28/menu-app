@@ -1,28 +1,27 @@
-import type { Dispatch, SetStateAction } from "react";
-import { ChevronDown, ArrowRight, Check, ArrowLeftRight } from "lucide-react";
+import { useState } from "react";
+import { ChevronDown, ArrowRight, ArrowLeftRight } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { getAvatarColor, getAvatarText } from "../constants";
+import { ConfirmModal } from "./ConfirmModal";
 import type { Member } from "../types";
 
-export type Settlement = { from: string; to: string; fromId: string; toId: string; amount: number };
+export type Settlement = { from: string; to: string; fromId: string; toId: string; amount: number; amountHKD: number };
 
 interface SettlementSectionProps {
   settlements: Settlement[];
   members: Member[];
-  tripCode: string;
-  paidSettlements: Set<string>;
-  setPaidSettlements: Dispatch<SetStateAction<Set<string>>>;
+  onRecordPayment: (settlement: Settlement) => void;
+  disabled: boolean;
   expanded: boolean;
   onToggle: () => void;
 }
 
-// 建議還款方案：最少交易結算 + 標記已付清
+// 建議還款方案：最少交易結算 + 記錄還款
 export function SettlementSection({
   settlements,
   members,
-  tripCode,
-  paidSettlements,
-  setPaidSettlements,
+  onRecordPayment,
+  disabled,
   expanded,
   onToggle,
 }: SettlementSectionProps) {
@@ -30,18 +29,10 @@ export function SettlementSection({
 
   const panelId = "settlement-section-panel";
 
-  const paidCount = settlements.filter((s) =>
-    paidSettlements.has(`${s.from}→${s.to}@${s.amount.toFixed(1)}`)
-  ).length;
-  const totalCount = settlements.length;
-  const statusText =
-    totalCount === 0
-      ? '全部已平數'
-      : paidCount === totalCount
-        ? '全部已平數'
-        : paidCount === 0
-          ? `待過數 ${totalCount} 次`
-          : `已付 ${paidCount}/${totalCount}`;
+  const [selected, setSelected] = useState<Settlement | null>(null);
+  const payment = settlements.find(s => s.fromId === selected?.fromId &&
+    s.toId === selected.toId && s.amount === selected.amount);
+  const statusText = settlements.length ? t.pendingPayments(settlements.length) : t.allSettled;
 
   return (
     <div className="mb-4 overflow-hidden rounded-2xl border border-route-magenta/25 bg-midnight-platform">
@@ -57,7 +48,7 @@ export function SettlementSection({
           {statusText && (
             <span
               className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                paidCount === totalCount
+                settlements.length === 0
                   ? 'bg-route-cyan/15 text-route-cyan'
                   : 'bg-signal-amber/15 text-signal-amber'
               }`}
@@ -71,6 +62,15 @@ export function SettlementSection({
         />
       </button>
 
+      {payment && !disabled && (
+        <ConfirmModal
+          title={t.recordPayment}
+          message={t.paymentPrompt(payment.from, payment.amountHKD.toFixed(2), payment.to)}
+          confirmLabel={t.confirmPayment}
+          onConfirm={() => onRecordPayment(payment)}
+          onClose={() => setSelected(null)}
+        />
+      )}
       {expanded && (
         <div id={panelId} className="px-4 pb-4">
           {settlements.length === 0 ? (
@@ -80,35 +80,14 @@ export function SettlementSection({
             </div>
           ) : (
             <div className="space-y-2">
-              {settlements.map((s, idx) => {
+              {settlements.map((s) => {
                 // 用 id 配對（修正：之前靠同名配對，兩個同名成員會顯示錯誤頭像）
                 const fromIdx = Math.max(0, members.findIndex(m => m.id === s.fromId));
                 const toIdx = Math.max(0, members.findIndex(m => m.id === s.toId));
-                const settlementKey = `${s.from}→${s.to}@${s.amount.toFixed(1)}`;
-                const isPaid = paidSettlements.has(settlementKey);
-                const togglePaid = () => {
-                  setPaidSettlements(prev => {
-                    const next = new Set(prev);
-                    if (next.has(settlementKey)) next.delete(settlementKey);
-                    else next.add(settlementKey);
-                    if (typeof window !== 'undefined') {
-                      try {
-                        localStorage.setItem(
-                          `tripUtility_paidSettlements_${tripCode}`,
-                          JSON.stringify(Array.from(next))
-                        );
-                      } catch {
-                        // ignore (private mode / quota)
-                      }
-                    }
-                    return next;
-                  });
-                };
                 return (
                 <div
-                  key={idx}
-                  className={`space-y-2 rounded-xl border border-white/5 bg-elevated-ink p-3 transition-opacity ${isPaid ? 'opacity-50' : ''}`}
-                  aria-label={`${s.from} 還 $${s.amount.toFixed(1)} 俾 ${s.to}${isPaid ? '（已付清）' : ''}`}
+                  key={`${s.fromId}-${s.toId}`}
+                  className="space-y-2 rounded-xl border border-white/5 bg-elevated-ink p-3"
                 >
                   <div className="flex items-center gap-2">
                     <div
@@ -117,9 +96,9 @@ export function SettlementSection({
                     >
                       {getAvatarText(s.from)}
                     </div>
-                    <span className={`min-w-0 flex-1 truncate text-sm font-medium text-route-magenta ${isPaid ? 'line-through' : ''}`}>{s.from}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-route-magenta">{s.from}</span>
                     <ArrowRight className="h-4 w-4 flex-shrink-0 text-route-magenta" aria-hidden="true" />
-                    <span className={`min-w-0 flex-1 truncate text-right text-sm font-medium text-route-cyan ${isPaid ? 'line-through' : ''}`}>{s.to}</span>
+                    <span className="min-w-0 flex-1 truncate text-right text-sm font-medium text-route-cyan">{s.to}</span>
                     <div
                       className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-cloud-white ring-2 ring-route-cyan/50"
                       style={{ backgroundColor: getAvatarColor(toIdx) }}
@@ -128,20 +107,15 @@ export function SettlementSection({
                     </div>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <div className={`flex-1 text-center font-mono text-base font-bold tracking-tight ${isPaid ? 'text-mist-blue line-through' : 'text-route-magenta'}`}>
-                      HKD ${s.amount.toFixed(1)}
+                    <div className="flex-1 text-center font-mono text-base font-bold tracking-tight text-route-magenta">
+                      HKD ${s.amountHKD.toFixed(2)}
                     </div>
                     <button
-                      onClick={togglePaid}
-                      aria-pressed={isPaid}
-                      className={`inline-flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-full px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan ${
-                        isPaid
-                          ? 'bg-route-cyan/20 text-route-cyan'
-                          : 'bg-white/5 text-mist-blue hover:bg-white/10'
-                      }`}
+                      disabled={disabled}
+                      onClick={() => setSelected(s)}
+                      className="min-h-11 rounded-full bg-route-cyan/15 px-3 text-xs font-medium text-route-cyan hover:bg-route-cyan/25 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-route-cyan"
                     >
-                      <Check className={`w-3.5 h-3.5 ${isPaid ? '' : 'opacity-40'}`} />
-                      {isPaid ? '已付清' : '標記'}
+                      {t.recordPayment}
                     </button>
                   </div>
                 </div>

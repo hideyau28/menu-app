@@ -9,12 +9,15 @@ import { useTranslation } from '@/contexts/LanguageContext';
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
 import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
 import { resolvePayerId } from '@/lib/payer';
+import { excludeSettlements, summarizeSpending } from "@/lib/settlement-records";
 import { computeBalances, computeSettlements } from '@/lib/settlement';
 import { fillRemainder, splitDifferenceCents, splitTotalCents, toCents } from '@/lib/splits';
 import { logger } from '@/lib/logger';
 import { applyExpenseOptimistic, type TripData, type ExpenseItem } from "./types";
 import {
   CATEGORIES,
+  findCategory,
+  SETTLEMENT_CATEGORY,
   CATEGORY_COLORS,
   CURRENCIES,
   getAvatarColor,
@@ -26,7 +29,7 @@ import { buildTripShareData, copyTextToClipboard } from "./shareUtils";
 import { TripLoader } from "./components/TripLoader";
 import { CreateTripScreen } from "./components/CreateTripScreen";
 import { BalancesSection } from "./components/BalancesSection";
-import { SettlementSection } from "./components/SettlementSection";
+import { SettlementSection, type Settlement } from "./components/SettlementSection";
 import { RecordsList } from "./components/RecordsList";
 import { TotalCard } from "./components/TotalCard";
 import { NeonRouteRibbon } from "./components/NeonRouteRibbon";
@@ -100,7 +103,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   const [codeCopied, setCodeCopied] = useState(false);
   const [retryingCode, setRetryingCode] = useState(false);
   const [editFlash, setEditFlash] = useState(false);
-  const [paidSettlements, setPaidSettlements] = useState<Set<string>>(new Set());
+  const [paymentNeedsRefresh, setPaymentNeedsRefresh] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<string | null>(null);
   const [nameEditing, setNameEditing] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
@@ -241,17 +244,6 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.code, data?.name]);
 
-  // Load paid-settlements set per trip
-  useEffect(() => {
-    if (!data?.code || typeof window === 'undefined') return;
-    const saved = localStorage.getItem(`tripUtility_paidSettlements_${data.code}`);
-    if (saved) {
-      try { setPaidSettlements(new Set(JSON.parse(saved))); } catch { setPaidSettlements(new Set()); }
-    } else {
-      setPaidSettlements(new Set());
-    }
-  }, [data?.code]);
-
   // Save exchange rates to localStorage whenever it changes
   useEffect(() => {
     if (typeof window !== 'undefined' && Object.keys(exchangeRates).length > 0) {
@@ -304,7 +296,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     if (!code) return;
     try {
       const res = await getTripByCode(code);
-      if (res) setData(res);
+      if (res) {
+        setData(res);
+        setPaymentNeedsRefresh(false);
+        return true;
+      }
     } catch (error) {
       logger.error("Reload failed", error);
     }
@@ -458,7 +454,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         : participantIds;
     const tempExpense: ExpenseItem = {
       id: `temp-${Date.now()}`,
-      title: CATEGORIES.find((c) => c.id === category)?.label ?? "其他",
+      title: findCategory(category)?.label ?? "其他",
       category,
       note: note || null,
       date,
@@ -509,6 +505,45 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       } finally {
         inFlight.current = false;
         setSubmitting(false);
+      }
+    });
+  };
+
+  const handleRecordPayment = (s: Settlement) => {
+    if (!data || inFlight.current || paymentNeedsRefresh) return;
+    const amountHKD = s.amountHKD;
+    const payment = {
+      title: SETTLEMENT_CATEGORY.label,
+      category: SETTLEMENT_CATEGORY.id,
+      date: todayLocalISODate(),
+      payerId: s.fromId,
+      amountHKD,
+      originalCurrency: "HKD",
+      originalAmount: amountHKD,
+    };
+    const participants = [s.toId];
+    inFlight.current = true;
+    startTransition(async () => {
+      try {
+        applyOptimistic({
+          type: "add",
+          expense: {
+            ...payment, participants, id: `temp-${Date.now()}`, payerName: s.from, note: null,
+          },
+        });
+        await addExpense({ ...payment, code: data.code, participantIds: participants });
+        if (!await reloadTrip()) {
+          setPaymentNeedsRefresh(true);
+          showToast(t.paymentRefreshFailed, "error");
+          return;
+        }
+        setExpandedDates(prev => prev.includes(payment.date) ? prev : [...prev, payment.date]);
+        showToast(t.paymentRecorded);
+      } catch (error) {
+        logger.error("[recordPayment] failed:", error);
+        showToast(error instanceof Error ? error.message : t.paymentFailed, "error");
+      } finally {
+        inFlight.current = false;
       }
     });
   };
@@ -674,7 +709,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         : participantIds;
     const updatedExpense: ExpenseItem = {
       id: editingExpenseId,
-      title: CATEGORIES.find((c) => c.id === category)?.label ?? "其他",
+      title: findCategory(category)?.label ?? "其他",
       category,
       note: note || null,
       date,
@@ -747,7 +782,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       const transactionRows = optimisticExpenses.map(e => {
         const row: (string | number)[] = [
           e.date,
-          CATEGORIES.find(c => c.id === e.category)?.label || '其他',
+          findCategory(e.category)?.label || '其他',
           e.note || '',
           e.originalCurrency || 'HKD',
           e.originalAmount || e.amountHKD,
@@ -784,36 +819,8 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       // Sheet 2: 結餘狀況 (Balances)
       const balanceHeaders = ['姓名', '代墊金額 (Paid)', '消費金額 (Share)', '淨結餘 (Balance)'];
       const balanceRows = data.members.map(member => {
-        // Calculate total paid
-        const totalPaid = optimisticExpenses
-          .filter(e => e.payerId === member.id)
-          .reduce((sum, e) => sum + e.amountHKD, 0);
-
-        // Calculate total share
-        const totalShare = optimisticExpenses
-          .filter(e => e.participants.some(p => {
-            const memberId = typeof p === 'string' ? p : p.id;
-            return memberId === member.id;
-          }))
-          .reduce((sum, e) => {
-            const participant = e.participants.find(p => {
-              const memberId = typeof p === 'string' ? p : p.id;
-              return memberId === member.id;
-            });
-
-            if (!participant) return sum;
-
-            const customAmount = typeof participant === 'object' ? participant.customAmount : undefined;
-            const share = customAmount !== undefined
-              ? customAmount
-              : e.amountHKD / e.participants.length;
-
-            return sum + share;
-          }, 0);
-
-        const balance = totalPaid - totalShare;
-
-        return [member.name, totalPaid, totalShare, balance];
+        const { totalPaid, totalConsumed } = spending.byMember[member.id];
+        return [member.name, totalPaid, totalConsumed, balances[member.id]];
       });
 
       const ws2 = wb.addWorksheet('結餘狀況');
@@ -852,6 +859,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     }
   };
 
+  const spending = useMemo(
+    () => summarizeSpending(optimisticExpenses, data?.members ?? [], CATEGORIES),
+    [optimisticExpenses, data],
+  );
+
   // 計算結餘 (Balances)
   const balances = useMemo(() => (data ? computeBalances(data.members, optimisticExpenses) : {}), [data, optimisticExpenses]);
 
@@ -863,7 +875,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     if (!data) return [];
 
     const filtered = categoryFilter
-      ? optimisticExpenses.filter(e => e.category === categoryFilter)
+      ? excludeSettlements(optimisticExpenses).filter(e => e.category === categoryFilter)
       : optimisticExpenses;
 
     // Group expenses by date
@@ -881,7 +893,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       .map(([date, expenses]) => ({
         date,
         expenses,
-        total: expenses.reduce((sum, e) => sum + e.amountHKD, 0),
+        total: excludeSettlements(expenses).reduce((sum, e) => sum + e.amountHKD, 0),
       }))
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
@@ -1648,11 +1660,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           {/* Settlement Plan Section - hide when no expenses */}
           {optimisticExpenses.length > 0 && (
             <SettlementSection
-              settlements={settlements}
+              settlements={settlements.map(s => ({ ...s, amountHKD: Math.round(s.amount * 100) / 100 }))}
               members={data.members}
-              tripCode={data.code}
-              paidSettlements={paidSettlements}
-              setPaidSettlements={setPaidSettlements}
+              onRecordPayment={handleRecordPayment}
+              disabled={isPending || submitting || paymentNeedsRefresh}
               expanded={settlementsExpanded}
               onToggle={() => setSettlementsExpanded(!settlementsExpanded)}
             />
@@ -1660,8 +1671,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
           {/* Total Card - Premium Gradient */}
           <TotalCard
-            expenses={optimisticExpenses}
-            members={data.members}
+            summary={spending}
             categoryFilter={categoryFilter}
             setCategoryFilter={setCategoryFilter}
           />
@@ -1723,7 +1733,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           {/* Balances Section - hide when no expenses */}
           {optimisticExpenses.length > 0 && (
             <BalancesSection
-              expenses={optimisticExpenses}
+              byMember={spending.byMember}
               members={data.members}
               balances={balances}
               expanded={balancesExpanded}

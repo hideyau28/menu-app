@@ -1,17 +1,17 @@
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { CATEGORIES, CATEGORY_COLORS } from "../constants";
-import type { ExpenseItem, Member } from "../types";
+import { type CATEGORIES, CATEGORY_COLORS } from "../constants";
+import type { summarizeSpending } from "@/lib/settlement-records";
 
 interface TotalCardProps {
-  expenses: ExpenseItem[];
-  members: Member[];
+  summary: ReturnType<typeof summarizeSpending<typeof CATEGORIES[number]>>;
   categoryFilter: string | null;
   setCategoryFilter: Dispatch<SetStateAction<string | null>>;
 }
 
 // 總開支卡 + 人均 + 類別比例條（可點擊篩選）
-export function TotalCard({ expenses, members, categoryFilter, setCategoryFilter }: TotalCardProps) {
+export function TotalCard({ summary, categoryFilter, setCategoryFilter }: TotalCardProps) {
+  const { total, average, count, categoryTotals } = summary;
   const { t } = useTranslation();
 
   return (
@@ -22,14 +22,14 @@ export function TotalCard({ expenses, members, categoryFilter, setCategoryFilter
         <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.2em] text-mist-blue">{t.totalExpense}</div>
         <div className="font-mono text-4xl font-extrabold tracking-tight text-cloud-white">
             <span className="mr-1 text-2xl text-route-cyan">HKD</span>
-            {expenses.reduce((s, e) => s + e.amountHKD, 0).toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+            {total.toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
         </div>
         {/* Per-person average + record count, or empty hint */}
-        {members.length > 0 && expenses.length > 0 ? (
+        {count > 0 ? (
           <div className="mt-2 flex items-center gap-2 text-sm text-mist-blue">
-            <span>人均 ${(expenses.reduce((s, e) => s + e.amountHKD, 0) / members.length).toFixed(1)}</span>
+            <span>人均 ${average.toFixed(1)}</span>
             <span className="text-mist-blue/40">·</span>
-            <span>{expenses.length} 筆記錄</span>
+            <span>{count} 筆記錄</span>
           </div>
         ) : (
           <div className="mt-2 text-sm text-mist-blue">
@@ -38,22 +38,7 @@ export function TotalCard({ expenses, members, categoryFilter, setCategoryFilter
         )}
 
         {/* Rainbow Proportion Bar + Category Legend */}
-        {expenses.length > 0 && (() => {
-          const total = expenses.reduce((s, e) => s + e.amountHKD, 0);
-          if (total === 0) return null;
-
-          const categoryTotals = CATEGORIES.map(cat => ({
-            id: cat.id,
-            label: cat.label,
-            icon: cat.icon,
-            amount: expenses
-              .filter(e => e.category === cat.id)
-              .reduce((s, e) => s + e.amountHKD, 0),
-          })).filter(c => c.amount > 0);
-
-          if (categoryTotals.length === 0) return null;
-
-          return (
+        {categoryTotals.length > 0 && (
             <div className="mt-4">
               <div className="flex h-2.5 rounded-full overflow-hidden mb-3">
                 {categoryTotals.map(cat => (
@@ -61,7 +46,7 @@ export function TotalCard({ expenses, members, categoryFilter, setCategoryFilter
                     key={cat.id}
                     onClick={() => setCategoryFilter(prev => prev === cat.id ? null : cat.id)}
                     style={{
-                      width: `${(cat.amount / total) * 100}%`,
+                      width: `${cat.percent}%`,
                       backgroundColor: CATEGORY_COLORS[cat.id] || '#6b7280',
                       opacity: categoryFilter && categoryFilter !== cat.id ? 0.3 : 1,
                     }}
@@ -90,14 +75,13 @@ export function TotalCard({ expenses, members, categoryFilter, setCategoryFilter
                     >
                       <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: CATEGORY_COLORS[cat.id] }} />
                       <span>{cat.icon} {cat.label}</span>
-                      <span className={isActive ? 'text-cloud-white/80' : 'text-mist-blue/70'}>{((cat.amount / total) * 100).toFixed(0)}%</span>
+                      <span className={isActive ? 'text-cloud-white/80' : 'text-mist-blue/70'}>{cat.percent.toFixed(0)}%</span>
                     </button>
                   );
                 })}
               </div>
             </div>
-          );
-        })()}
+        )}
       </div>
     </div>
   );

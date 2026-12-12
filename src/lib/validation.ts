@@ -1,6 +1,7 @@
 // 系統邊界輸入驗證 (Zod)
 // 只做驗證，唔改任何金額。自訂分帳逐項轉仙後，總和必須同港幣總額嘅仙數完全一致。
 import { z } from "zod";
+import { isSettlementRecord } from "./settlement-records";
 import { splitDifferenceCents } from "./splits";
 
 const UUID = z
@@ -54,18 +55,32 @@ const expenseFields = {
       "日期無效",
     ),
   payerId: UUID,
-  participantIds: z.array(UUID).min(1, "最少揀一位分擔者").max(50),
+  participantIds: z.array(UUID).max(50),
   amountHKD: positiveAmount,
   originalCurrency: currencyCode.optional(),
   originalAmount: positiveAmount.optional(),
   customSplits: z.record(z.string(), splitValue).optional(),
 };
 
-function checkCustomSplits(
-  data: { participantIds: string[]; amountHKD: number; customSplits?: Record<string, string> },
+const expenseSchema = z.object(expenseFields);
+
+function checkExpense(
+  data: z.infer<typeof expenseSchema>,
   ctx: z.RefinementCtx,
 ) {
   const splits = data.customSplits;
+  if (isSettlementRecord(data)) {
+    if (data.participantIds.length !== 1 ||
+        data.participantIds[0].toLowerCase() === data.payerId.toLowerCase() ||
+        splits !== undefined) {
+      ctx.addIssue({ code: "custom", message: "還款記錄格式唔啱" });
+    }
+    return;
+  }
+  if (!data.participantIds.length) {
+    ctx.addIssue({ code: "custom", path: ["participantIds"], message: "最少揀一位分擔者" });
+    return;
+  }
   if (!splits) return; // 平均分
 
   const keys = Object.keys(splits);
@@ -87,14 +102,14 @@ function checkCustomSplits(
   }
 }
 
-export const addExpenseSchema = z.object(expenseFields).superRefine(checkCustomSplits);
+export const addExpenseSchema = expenseSchema.superRefine(checkExpense);
 
 export const updateExpenseSchema = z
   .object({
     ...expenseFields,
     expenseId: UUID,
   })
-  .superRefine(checkCustomSplits);
+  .superRefine(checkExpense);
 
 export const deleteExpenseSchema = z.object({
   code: tripCodeSchema,

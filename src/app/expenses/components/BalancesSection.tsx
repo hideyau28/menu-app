@@ -1,10 +1,11 @@
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { getAvatarColor, getAvatarText } from "../constants";
-import type { ExpenseItem, Member } from "../types";
+import type { summarizeSpending } from "@/lib/settlement-records";
+import type { Member } from "../types";
 
 interface BalancesSectionProps {
-  expenses: ExpenseItem[];
+  byMember: ReturnType<typeof summarizeSpending>["byMember"];
   members: Member[];
   balances: Record<string, number>;
   expanded: boolean;
@@ -12,7 +13,7 @@ interface BalancesSectionProps {
 }
 
 // 結餘狀況：每位成員嘅淨結餘 + 墊支/消費比例條
-export function BalancesSection({ expenses, members, balances, expanded, onToggle }: BalancesSectionProps) {
+export function BalancesSection({ byMember, members, balances, expanded, onToggle }: BalancesSectionProps) {
   const { t } = useTranslation();
 
   const panelId = "balances-section-panel";
@@ -38,36 +39,7 @@ export function BalancesSection({ expenses, members, balances, expanded, onToggl
             if (!member) return null;
             const memberIdx = members.findIndex(m => m.id === id);
 
-            // Calculate 總墊支 (Total Paid)
-            const totalPaid = expenses
-              .filter(e => e.payerId === id)
-              .reduce((sum, e) => sum + e.amountHKD, 0);
-
-            // Calculate 總消費 (Total Consumed)
-            const totalConsumed = expenses
-              .filter(e => e.participants.some(p => {
-                const memberId = typeof p === 'string' ? p : p.id;
-                return memberId === id;
-              }))
-              .reduce((sum, e) => {
-                // Find this member's participant record
-                const participant = e.participants.find(p => {
-                  const memberId = typeof p === 'string' ? p : p.id;
-                  return memberId === id;
-                });
-
-                if (!participant) return sum;
-
-                // Check if custom split exists
-                const customAmount = typeof participant === 'object' ? participant.customAmount : undefined;
-                const share = customAmount !== undefined
-                  ? customAmount
-                  : e.amountHKD / e.participants.length;
-
-                return sum + share;
-              }, 0);
-
-            const maxAmount = Math.max(totalPaid, totalConsumed, 1);
+            const { totalPaid, totalConsumed, paidPercent, consumedPercent } = byMember[id];
 
             return (
               <div key={id} className="rounded-xl border border-white/5 bg-elevated-ink p-3">
@@ -93,14 +65,14 @@ export function BalancesSection({ expenses, members, balances, expanded, onToggl
                   <div className="flex items-center gap-2">
                     <span className="w-6 text-xs text-mist-blue">{t.totalAdvanced?.slice(0,1) || '墊'}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                      <div className="h-full rounded-full bg-route-cyan/70 transition-all duration-500" style={{ width: `${(totalPaid / maxAmount) * 100}%` }} />
+                      <div className="h-full rounded-full bg-route-cyan/70 transition-all duration-500" style={{ width: `${paidPercent}%` }} />
                     </div>
                     <span className="w-12 text-right font-mono text-xs text-mist-blue">${totalPaid.toFixed(1)}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="w-6 text-xs text-mist-blue">{t.totalSpent?.slice(0,1) || '花'}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
-                      <div className="h-full rounded-full bg-route-magenta/70 transition-all duration-500" style={{ width: `${(totalConsumed / maxAmount) * 100}%` }} />
+                      <div className="h-full rounded-full bg-route-magenta/70 transition-all duration-500" style={{ width: `${consumedPercent}%` }} />
                     </div>
                     <span className="w-12 text-right font-mono text-xs text-mist-blue">${totalConsumed.toFixed(1)}</span>
                   </div>

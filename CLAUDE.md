@@ -19,7 +19,7 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 - Balances and settlement suggestions live in `src/lib/settlement.ts` (`computeBalances` / `computeSettlements`, called from the `balances` / `settlements` useMemos in `expenses/page.tsx`), pinned by `src/lib/__tests__/settlement.test.ts`:
   equal share = `amountHKD / participants.length`, ±0.01 counts as settled. Do not change, "simplify", or move this logic into components.
 - Each `participants` item is either a `string` (equal split) or `{ id, customAmount }` (custom). In the DB, `amount_cents IS NULL` means equal split. Keep both forms.
-- "Paid" checkmarks are keyed by `${from}→${to}@${amount.toFixed(1)}`. Changing rounding or display format silently drops checkmarks users already ticked.
+- Repayments are real expense rows with `category = "settlement"` (payer = debtor, one participant = creditor, equal split); validated in `lib/validation.ts`. They count in balances/settlements but are excluded from spending stats via `lib/settlement-records.ts`. The old device-local "paid" checkmarks (`tripUtility_paidSettlements_<code>`) are no longer read or written; do not delete users' existing keys.
 - `toFixed(1)` is display-only; never compute with its result.
 
 ## 🔴 Schema
@@ -49,7 +49,7 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 - One client component holds the whole ledger page: state, forms, exchange-rate fetch, balance math. **Do not rewrite or auto-refactor the file.**
 - For UI work, extract presentational components into `expenses/components/`; pass values in via props and do no money math inside them.
 - Commit money-logic changes separately from UI changes.
-- localStorage keys in use (renaming loses user data): `tripUtility_recentTrips`, `tripUtility_exchangeRates`, `tripUtility_paidSettlements_<code>`.
+- localStorage keys in use (renaming loses user data): `tripUtility_recentTrips`, `tripUtility_exchangeRates` (`tripUtility_paidSettlements_<code>` is legacy, unused).
 - Rates come from `api.exchangerate-api.com` (client fetch, can fail); keep the manual exchange-rate fallback.
 
 ## Copy

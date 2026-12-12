@@ -95,3 +95,21 @@ describe("settlement characterization", () => {
     expect(computeSettlements(members, { A: 0.01, B: -0.02, C: 0.01 })).toEqual([]);
   });
 });
+
+describe("repayment ledger", () => {
+  const pair = members.slice(0, 2);
+  const bill = { payerId: "A", participants: ["A", "B"], amountHKD: 100 };
+  const payment = { category: "settlement", payerId: "B", participants: ["A"], amountHKD: 50 };
+
+  it("clears the debt with a full payment", () => {
+    expect(computeSettlements(pair, computeBalances(pair, [bill]))).toEqual([transfer("B", "A", 50)]);
+    const balances = computeBalances(pair, [bill, payment]);
+    expect(balances).toEqual({ A: 0, B: 0 });
+    expect(computeSettlements(pair, balances)).toEqual([]);
+  });
+
+  it("leaves 30 after a partial payment", () => {
+    const balances = computeBalances(pair, [bill, { ...payment, amountHKD: 20 }]);
+    expect(computeSettlements(pair, balances)).toEqual([transfer("B", "A", 30)]);
+  });
+});

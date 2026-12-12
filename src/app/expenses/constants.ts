@@ -9,7 +9,14 @@ export const CATEGORIES = [
   { id: "other", label: "其他", icon: "📝" },
 ];
 
+export const SETTLEMENT_CATEGORY = { id: "settlement", label: "還款", icon: "💸" };
+
+export function findCategory(id?: string | null) {
+  return id === SETTLEMENT_CATEGORY.id ? SETTLEMENT_CATEGORY : CATEGORIES.find(c => c.id === id);
+}
+
 export const CATEGORY_COLORS: Record<string, string> = {
+  settlement: '#94a3b8',
   dining: '#3b82f6',    // blue
   transport: '#f97316', // orange
   hotel: '#a855f7',     // purple

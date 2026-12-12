@@ -32,6 +32,15 @@ interface Translations {
   // Section Headers
   balances: string;
   settlements: string;
+  recordPayment: string;
+  confirmPayment: string;
+  paymentRecorded: string;
+  paymentFailed: string;
+  paymentRefreshFailed: string;
+  allSettled: string;
+  pendingPayments: (count: number) => string;
+  paymentPrompt: (from: string, amount: string, to: string) => string;
+  paymentRecord: (from: string, amount: string, to: string) => string;
   recordList: string;
 
   // Buttons & Actions
@@ -147,6 +156,15 @@ const translations: Record<Language, Translations> = {
     // Section Headers
     balances: '結餘狀況',
     settlements: '建議還款方案',
+    recordPayment: '記錄還款',
+    confirmPayment: '確認已還',
+    paymentRecorded: '已記錄還款',
+    paymentFailed: '記錄還款失敗',
+    paymentRefreshFailed: '已記錄還款，但更新帳目失敗。請重新載入，唔好重複記錄。',
+    allSettled: '全部已平數',
+    pendingPayments: count => `待過數 ${count} 次`,
+    paymentPrompt: (from, amount, to) => `確認 ${from} 已經俾咗 HKD $${amount} 俾 ${to}？記錄會加入帳目，全部人都睇到。`,
+    paymentRecord: (from, amount, to) => `${from} 還咗 $${amount} 俾 ${to}`,
     recordList: '記錄列表',
 
     // Buttons & Actions
@@ -260,6 +278,15 @@ const translations: Record<Language, Translations> = {
     // Section Headers
     balances: 'Balances',
     settlements: 'Suggested Repayments',
+    recordPayment: 'Record payment',
+    confirmPayment: 'Confirm',
+    paymentRecorded: 'Payment recorded',
+    paymentFailed: 'Could not record payment',
+    paymentRefreshFailed: 'Payment recorded, but refresh failed. Reload before recording another payment.',
+    allSettled: 'All settled',
+    pendingPayments: count => `${count} payment${count === 1 ? '' : 's'} pending`,
+    paymentPrompt: (from, amount, to) => `Confirm ${from} has paid HKD $${amount} to ${to}? This adds a record everyone in the trip can see.`,
+    paymentRecord: (from, amount, to) => `${from} paid ${to} $${amount}`,
     recordList: 'Record List',
 
     // Buttons & Actions

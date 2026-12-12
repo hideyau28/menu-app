@@ -1,7 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
 import { ChevronDown, Calendar, Trash2 } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { CATEGORIES, CATEGORY_COLORS } from "../constants";
+import { isSettlementRecord } from "@/lib/settlement-records";
+import { findCategory, CATEGORY_COLORS } from "../constants";
 import type { ExpenseItem, Member } from "../types";
 
 export type DateGroup = { date: string; expenses: ExpenseItem[]; total: number };
@@ -56,7 +57,7 @@ export function RecordsList({
         <div id={panelId} className="px-4 pb-4">
           {/* Active category filter indicator */}
           {categoryFilter && (() => {
-            const cat = CATEGORIES.find(c => c.id === categoryFilter);
+            const cat = findCategory(categoryFilter);
             return cat ? (
               <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/5 pl-3 pr-1 py-1 text-xs text-cloud-white">
                 <div className="w-2 h-2 rounded-full" style={{ backgroundColor: CATEGORY_COLORS[cat.id] }} />
@@ -134,9 +135,9 @@ export function RecordsList({
                 {isExpanded && (
                   <div className="px-4 pb-4 space-y-2 bg-black/30">
                     {dateGroup.expenses.map((e) => {
-                      // Calculate beneficiaries display
+                      const payment = isSettlementRecord(e);
                       const allParticipants = e.participants.length === members.length;
-                      const beneficiariesText = allParticipants
+                      const beneficiariesText = !payment && allParticipants
                         ? "全員"
                         : e.participants.map(p => {
                             const memberId = typeof p === 'string' ? p : p.id;
@@ -148,9 +149,14 @@ export function RecordsList({
                           {/* Category color indicator */}
                           <div className="w-1 flex-shrink-0" style={{ backgroundColor: CATEGORY_COLORS[e.category || 'other'] || '#6b7280' }} />
                           <div className="flex justify-between items-center flex-1 p-3 min-w-0">
+                          {payment ? (
+                            <div className="min-w-0 flex-1 break-words pr-3 text-sm text-mist-blue">
+                              {findCategory(e.category)?.icon} {t.paymentRecord(e.payerName, e.amountHKD.toFixed(2), beneficiariesText)}
+                            </div>
+                          ) : (
                           <div className="flex-1 min-w-0 pr-3">
                             <div className="font-bold text-sm">
-                              {CATEGORIES.find(c => c.id === e.category)?.icon || "📝"} {(() => { const v = t[e.category as keyof typeof t]; return typeof v === 'string' ? v : e.title; })()}
+                              {findCategory(e.category)?.icon || "📝"} {(() => { const v = t[e.category as keyof typeof t]; return typeof v === 'string' ? v : e.title; })()}
                             </div>
                             <div className="text-xs text-gray-500 mt-0.5">
                               {members.find(m => m.id === e.payerId)?.name} {t.paidSuffix} • {beneficiariesText}
@@ -164,7 +170,9 @@ export function RecordsList({
                               </div>
                             )}
                           </div>
+                          )}
                           <div className="text-right flex items-center gap-0.5 flex-shrink-0">
+                            {!payment && <>
                             <div className="font-bold text-sm mr-1">${e.amountHKD.toFixed(1)}</div>
                             <button
                               disabled={e.id.startsWith("temp-")}
@@ -175,6 +183,7 @@ export function RecordsList({
                             >
                               ✏️
                             </button>
+                            </>}
                             <button
                               disabled={e.id.startsWith("temp-")}
                               onClick={() => onDelete(e.id)}
