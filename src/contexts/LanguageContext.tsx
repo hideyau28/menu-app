@@ -7,6 +7,50 @@ const STORAGE_KEY = 'tripUtility_language';
 type Language = 'zh' | 'en';
 
 interface Translations {
+  offline: string;
+  retry: string;
+  retryFailed: string;
+  missingTrip: string;
+  anotherCode: string;
+  offlineAdd: string;
+  offlineChange: string;
+  slow: string;
+  timeout: string;
+  reload: string;
+  loading: string;
+  shareNew: string;
+  more: string;
+  otherCurrency: string;
+  route: string;
+  nightRoute: string;
+  renameTrip: string;
+  renamed: string;
+  renameFailed: string;
+  languageName: string;
+  switchLanguage: string;
+  haveCode: string;
+  duplicate: string;
+  madeBy: string;
+  homeTitle: string;
+  tapShare: string;
+  choose: string;
+  homeAction: string;
+  androidMenu: string;
+  installApp: string;
+  or: string;
+  understood: string;
+  noExport: string;
+  exported: string;
+  exportFailed: string;
+  category: string;
+  original: string;
+  converted: string;
+  person: string;
+  balanceLabel: string;
+  recipient: string;
+  suggestions: string;
+  shareText: (trip: string) => string;
+  deleteNamed: (category: string, amount: string, payer: string) => string;
   singleRecord: string;
   shareAccess: string;
   shareTrip: string;
@@ -26,14 +70,12 @@ interface Translations {
   join: string;
   enterCode: string;
   joinTrip: string;
-  tutorial: string;
   tagline: string;
   appTitle: string;
   balanceNote: string;
   emptyTotal: string;
   perPerson: string;
   firstStep: string;
-  thirdStep: string;
   rateFailed: string;
   editCancelled: string;
   cancelEdit: string;
@@ -81,7 +123,6 @@ interface Translations {
   deleteRecord: string;
   clearFilter: string;
   onlyCategory: (name: string) => string;
-  quickAdd: string;
   nextStop: string;
   missingFields: string;
   adding: string;
@@ -140,18 +181,12 @@ interface Translations {
   allSettled: string;
   pendingPayments: (count: number) => string;
   paymentPrompt: (from: string, amount: string, to: string) => string;
-  paymentRecord: (from: string, amount: string, to: string) => string;
   recordList: string;
 
   // Buttons & Actions
-  tripNotFound: string;
-  refreshPage: string;
   export: string;
-  share: string;
   favorite: string;
   newTrip: string;
-  refresh: string;
-  addRecord: string;
   updateRecord: string;
   cancel: string;
   delete: string;
@@ -166,15 +201,7 @@ interface Translations {
   other: string;
 
   // Status & Messages
-  noRecords: string;
-  noSettlements: string;
-  totalPaid: string;
-  totalConsumed: string;
-  balance: string;
-  paid: string;
-  consumed: string;
   even: string;
-  records: string;
 
   // Create Trip
   createTrip: string;
@@ -184,25 +211,18 @@ interface Translations {
   startTrip: string;
 
   // Error Messages
-  incompleteData: string;
-  pleaseEnterRate: string;
-  splitAmountMismatch: string;
-  enterAllSplits: string;
 
   // List Terms (Task 2)
   paidSuffix: string;
   origPrefix: string;
-  recordsCount: string;
   recordsSuffix: string;
 
   // Placeholders (Task 2)
   amountPh: string;
   notePh: string;
-  dateFmt: string;
 
   // Select (Task 2)
   currencyLabel: string;
-  currencySuffix: string;
 
   // Balances (Task 1)
   totalAdvanced: string;
@@ -229,8 +249,52 @@ interface Translations {
   emptyFilteredHint: string;
 }
 
-const translations: Record<Language, Translations> = {
+export const translations: Record<Language, Translations> = {
   zh: {
+    offline: "連唔到網絡。",
+    retry: "再試一次",
+    retryFailed: "仲未連到，睇吓網絡再試。",
+    missingTrip: "搵唔到呢個旅程。個碼可能打錯，或者已經換咗新碼，問返同行朋友攞新連結。",
+    anotherCode: "輸入另一個旅程碼",
+    offlineAdd: "網絡唔穩，呢筆未記低。金額仲喺度，再撳一次就得。",
+    offlineChange: "網絡唔穩，未改到。再試一次。",
+    slow: "網絡好慢，等緊回覆，唔好重複撳。",
+    timeout: "等咗好耐都未得，睇吓網絡再試",
+    reload: "重新載入",
+    loading: "載入緊…",
+    shareNew: "分享新連結",
+    more: "更多",
+    otherCurrency: "其他幣種",
+    route: "同行路線",
+    nightRoute: "旅程記帳 · 夜行航線",
+    renameTrip: "改旅程名稱",
+    renamed: "已改旅程名",
+    renameFailed: "改名失敗",
+    languageName: "EN",
+    switchLanguage: "切換到英文",
+    haveCode: "有旅程碼？",
+    duplicate: "已經有人用咗呢個名",
+    madeBy: "製作",
+    homeTitle: "點樣將 App 放上主畫面？",
+    tapShare: "撳下面嘅分享掣",
+    choose: "揀",
+    homeAction: "加至主畫面",
+    androidMenu: "撳瀏覽器選單",
+    installApp: "安裝應用程式",
+    or: "或者",
+    understood: "明白",
+    noExport: "未有記錄可以匯出",
+    exported: "已匯出 Excel，去下載資料夾睇吓",
+    exportFailed: "匯出失敗",
+    category: "種類",
+    original: "原幣金額",
+    converted: "折算港幣 (HKD)",
+    person: "姓名",
+    balanceLabel: "淨結餘",
+    recipient: "收款人",
+    suggestions: "建議還款",
+    shareText: trip => `${trip}嘅數喺度，撳入去就記得，唔使登記`,
+    deleteNamed: (category, amount, payer) => `刪除「${category} ${amount}（${payer}俾）」？`,
     singleRecord: '筆記錄',
     shareAccess: '有呢個連結嘅人，都可以睇同編輯呢個旅程',
     shareTrip: '分享旅程',
@@ -250,37 +314,35 @@ const translations: Record<Language, Translations> = {
     join: '加入',
     enterCode: '輸入旅程碼',
     joinTrip: '加入旅程',
-    tutorial: '三步就開始',
-    tagline: '輕鬆分帳，旅途無憂',
+    tagline: '去旅行夾錢，條數一撳計掂',
     appTitle: '旅程記帳',
     balanceNote: '結餘已計埋還款記錄',
     emptyTotal: '↑ 喺上面記低第一筆使費',
-    perPerson: '人均',
+    perPerson: '每人平均',
     firstStep: '填旅程名同最少兩位同行朋友',
-    thirdStep: '分享連結俾大家',
     rateFailed: '暫時攞唔到匯率，可以自己填',
     editCancelled: '已取消編輯',
     cancelEdit: '取消編輯',
     updated: '已更新記錄',
     updating: '更新中…',
-    shareWarning: '有連結嘅人都可以睇同改帳目，只好分享俾同行朋友。',
+    shareWarning: '有條連結就睇到、改到盤數，淨係分享俾同行朋友就好。',
     deletePayment: '刪除還款記錄',
-    deleteExpensePrompt: '確定刪除此記錄？',
+    deleteExpensePrompt: '刪除呢筆記錄？',
     deleteConfirm: '確定刪除',
-    irreversible: '呢個動作冇得復原',
+    irreversible: '呢個動作冇得復原。',
     recordPaymentLabel: (from, amount, to) => `記錄 ${from} 還 ${amount} 俾 ${to}`,
     deletePaymentPrompt: (payer, participant, amount) => `刪除 ${payer} 還俾 ${participant} 嘅 ${amount}？大家嘅結餘會跟住更新。`,
     splitInput: (name) => `${name} 嘅分帳金額`,
     splitHeading: '輸入各人分帳金額（HKD）',
-    splitEveryone: '全員平均分',
+    splitEveryone: '全部人平均分',
     splitCount: (count) => `${count} 人平均分`,
     today: '今日',
     adjustSplit: '調整分帳',
     payer: '付款人',
     participant: '一齊分嘅人',
     rateLabel: (code) => `${code} 兌 HKD 匯率`,
-    autoRate: '自動取得匯率',
-    rateLoaded: (code) => `已取得 ${code} → HKD 匯率`,
+    autoRate: '攞最新匯率',
+    rateLoaded: (code) => `已更新 ${code} → HKD 匯率`,
     currencyExample: '輸入貨幣代碼（例如 SGD、MYR）',
     shared: '已分享',
     linkCopied: '連結已複製，貼俾同行朋友啦',
@@ -294,19 +356,18 @@ const translations: Record<Language, Translations> = {
     shareGroup: '分享去群組',
     copyCode: '複製旅程碼',
     startLogging: '搞掂，開始記帳',
-    later: '稍後再儲',
-    codeHint: '旅程碼之後喺記帳頁頂都搵到',
+    later: '遲啲先儲',
+    codeHint: '之後喺旅程設定都搵到個碼',
     friendPlaceholder: (n, example) => `同行朋友 ${n}（例如 ${example}）`,
     friendName: (n) => `同行朋友 ${n} 名稱`,
     removeFriend: (n) => `移除同行朋友 ${n}`,
     tripMinimum: '請輸入旅程名同最少兩位同行朋友',
-    allMembers: '全員',
+    allMembers: '全部人',
     editRecord: '編輯記錄',
     deleteRecord: '刪除記錄',
     clearFilter: '清除類別篩選',
     onlyCategory: (name) => `只睇「${name}」`,
-    quickAdd: '快速記一筆',
-    nextStop: 'Quick Add · 下一站',
+    nextStop: '記一筆',
     missingFields: '仲未填',
     adding: '新增中…',
     logExpense: '記低呢筆',
@@ -332,7 +393,7 @@ const translations: Record<Language, Translations> = {
     deleteMemberPrompt: (name) => `確定刪除 ${name}？`,
     settingsErrors: {
       '成員數目已經到上限': '同行朋友數目已經到上限',
-      '已經有同名成員': '已經有同名同行朋友',
+      '已經有同名成員': '已經有人用咗呢個名',
       '呢位成員有記錄，唔可以刪除': '呢位同行朋友有記錄，唔可以刪除',
       '旅程最少要有一位成員': '旅程最少要有一位同行朋友',
       '旅程名稱唔啱，冇刪除': '旅程名稱唔啱，冇刪除',
@@ -343,7 +404,7 @@ const translations: Record<Language, Translations> = {
       '操作太頻繁，請稍後再試': '操作太頻繁，請稍後再試',
     },
     // UI Labels
-    totalExpense: '總開支',
+    totalExpense: '總使費',
     currency: '貨幣',
     amount: '金額',
     date: '日期',
@@ -351,7 +412,7 @@ const translations: Record<Language, Translations> = {
     whoPaid: '邊個俾錢？',
     whoSplit: '邊個一齊分？',
     selectAll: '全選',
-    deselectAll: '全不選',
+    deselectAll: '全部唔選',
     splitMode: '分帳方式',
     equalSplit: '平均分',
     customSplit: '自訂分帳',
@@ -365,28 +426,22 @@ const translations: Record<Language, Translations> = {
     enterCurrencyCode: '輸入貨幣代碼',
 
     // Section Headers
-    balances: '結餘狀況',
+    balances: '每人結餘',
     settlements: '邊個要還俾邊個',
     recordPayment: '記錄還款',
     confirmPayment: '確認已還',
     paymentRecorded: '已記錄還款',
     paymentFailed: '記錄還款失敗',
-    paymentRefreshFailed: '已記錄還款，但更新帳目失敗。請重新載入，唔好重複記錄。',
-    allSettled: '全部已平數',
+    paymentRefreshFailed: '已記低還款，但畫面未更新。',
+    allSettled: '全部找清晒',
     pendingPayments: count => `仲有 ${count} 筆未還`,
     paymentPrompt: (from, amount, to) => `確認 ${from} 已經還咗 ${amount} 俾 ${to}？記錄會加入帳目，全部人都睇到。`,
-    paymentRecord: (from, amount, to) => `${from} 還咗 ${amount} 俾 ${to}`,
-    recordList: '記錄列表',
+    recordList: '使費記錄',
 
     // Buttons & Actions
-    tripNotFound: '找不到旅程',
-    refreshPage: '重新整理頁面',
-    export: '匯出',
-    share: '分享',
-    favorite: '收藏',
+    export: '匯出 Excel',
+    favorite: '收藏 App',
     newTrip: '新旅程',
-    refresh: '刷新',
-    addRecord: '新增記錄',
     updateRecord: '更新記錄',
     cancel: '取消',
     delete: '刪除',
@@ -401,55 +456,40 @@ const translations: Record<Language, Translations> = {
     other: '其他',
 
     // Status & Messages
-    noRecords: '暫無記錄',
-    noSettlements: '暫無須還款',
-    totalPaid: '已墊支',
-    totalConsumed: '自己使咗',
-    balance: '淨結餘',
-    paid: '代墊金額',
-    consumed: '消費金額',
-    even: '已平數',
-    records: '筆記錄',
+    even: '已找清',
 
     // Create Trip
     createTrip: '建立新旅程',
     tripName: '旅程名稱',
-    tripNamePlaceholder: '旅程名稱 (如: 東京之旅)',
+    tripNamePlaceholder: '旅程名（例如：東京之旅）',
     member: '同行朋友',
     startTrip: '開旅程',
 
     // Error Messages
-    incompleteData: '資料不完整',
-    pleaseEnterRate: '請先輸入',
-    splitAmountMismatch: '分帳金額總和不正確',
-    enterAllSplits: '請輸入所有參與者的分帳金額',
 
     // List Terms
-    paidSuffix: '付款',
+    paidSuffix: '俾',
     origPrefix: '原本',
-    recordsCount: '筆記錄',
     recordsSuffix: '筆記錄',
 
     // Placeholders
     amountPh: '金額',
-    notePh: '備註 (選填)',
-    dateFmt: 'M月d日',
+    notePh: '備註（可以唔填）',
 
     // Select
     currencyLabel: '港幣',
-    currencySuffix: '港幣',
 
     // Balances
     totalAdvanced: '已墊支',
     totalSpent: '自己使咗',
 
     // Status Badges
-    status_get: '應收',
+    status_get: '收返',
     status_pay: '要還',
 
     // Error toasts
-    errInvalidAmount: '請輸入有效金額',
-    errMissingFields: '資料不完整',
+    errInvalidAmount: '金額要大過 0',
+    errMissingFields: '仲有嘢未填',
     errSplitNegative: '分帳金額唔可以係負數',
     errSplitMismatch: (diff) => `分帳金額對唔上 (差額: ${diff})`,
     errSplitEmpty: '請輸入每位嘅分帳金額',
@@ -458,12 +498,56 @@ const translations: Record<Language, Translations> = {
 
     // Empty states
     emptyRecords: '仲未有記錄',
-    emptyRecordsHint: '喺上面新增第一筆支出吧！',
-    emptySettlements: '大家都打和，唔使還款',
+    emptyRecordsHint: '喺上面記低第一筆使費啦',
+    emptySettlements: '大家找清晒，唔使再還',
     emptyFiltered: '冇呢個類別嘅記錄',
     emptyFilteredHint: '清除篩選睇返全部',
   },
   en: {
+    offline: "You’re offline.",
+    retry: "Try again",
+    retryFailed: "Still offline. Check your connection and try again.",
+    missingTrip: "Trip not found. The code may be incorrect or out of date. Ask someone on the trip for a new link.",
+    anotherCode: "Enter another trip code",
+    offlineAdd: "Connection lost. This entry wasn’t saved. Your amount is still here. Tap again to retry.",
+    offlineChange: "Connection lost. Changes weren’t saved. Try again.",
+    slow: "Still waiting for a response. Please don’t tap again.",
+    timeout: "The request timed out. Check your connection and try again.",
+    reload: "Reload",
+    loading: "Loading…",
+    shareNew: "Share new link",
+    more: "More",
+    otherCurrency: "Other currency",
+    route: "Live route",
+    nightRoute: "Trip ledger · Night route",
+    renameTrip: "Rename trip",
+    renamed: "Trip renamed",
+    renameFailed: "Couldn’t rename the trip",
+    languageName: "中",
+    switchLanguage: "Switch to Chinese",
+    haveCode: "Have a trip code?",
+    duplicate: "Someone already has that name",
+    madeBy: "Made by",
+    homeTitle: "How do I add this app to my Home Screen?",
+    tapShare: "Tap the Share button at the bottom",
+    choose: "Select",
+    homeAction: "Add to Home Screen",
+    androidMenu: "Open the browser menu",
+    installApp: "Install app",
+    or: "or",
+    understood: "Got it",
+    noExport: "There are no records to export yet.",
+    exported: "Excel file saved to Downloads.",
+    exportFailed: "Export failed",
+    category: "Category",
+    original: "Original amount",
+    converted: "Amount in HKD",
+    person: "Name",
+    balanceLabel: "Balance",
+    recipient: "Recipient",
+    suggestions: "Suggested repayments",
+    shareText: trip => `Here’s the ledger for ${trip}. Tap to add an expense. No sign-up needed.`,
+    deleteNamed: (category, amount, payer) => `Delete ${category} ${amount} paid by ${payer}?`,
     singleRecord: 'record',
     shareAccess: 'Anyone with the link can view and edit this trip.',
     shareTrip: 'Share trip',
@@ -483,14 +567,12 @@ const translations: Record<Language, Translations> = {
     join: 'Join',
     enterCode: 'Enter trip code',
     joinTrip: 'Join a trip',
-    tutorial: 'Get started in three steps',
-    tagline: 'Split expenses as you travel',
+    tagline: 'Split trip expenses in a tap',
     appTitle: 'Trip ledger',
     balanceNote: 'Balances include recorded repayments.',
     emptyTotal: '↑ Add your first expense above',
     perPerson: 'Per person',
     firstStep: 'Enter a trip name and add at least two travelers',
-    thirdStep: 'Share the link with everyone',
     rateFailed: 'Can’t get the rate right now. Enter it manually.',
     editCancelled: 'Edit canceled',
     cancelEdit: 'Cancel edit',
@@ -512,8 +594,8 @@ const translations: Record<Language, Translations> = {
     payer: 'Payer',
     participant: 'Participants',
     rateLabel: (code) => `${code} to HKD rate`,
-    autoRate: 'Get exchange rate',
-    rateLoaded: (code) => `Got the ${code} to HKD rate`,
+    autoRate: 'Get latest rate',
+    rateLoaded: (code) => `Updated the ${code} to HKD rate`,
     currencyExample: 'Currency code (e.g. SGD, MYR)',
     shared: 'Shared',
     linkCopied: 'Link copied. Send it to your group.',
@@ -528,7 +610,7 @@ const translations: Record<Language, Translations> = {
     copyCode: 'Copy trip code',
     startLogging: 'Done, start logging',
     later: 'Save later',
-    codeHint: 'You can also find the code at the top of the ledger.',
+    codeHint: 'You can also find the code in trip settings.',
     friendPlaceholder: (n, example) => `Traveler ${n} (e.g. ${example})`,
     friendName: (n) => `Traveler ${n} name`,
     removeFriend: (n) => `Remove traveler ${n}`,
@@ -538,12 +620,11 @@ const translations: Record<Language, Translations> = {
     deleteRecord: 'Delete record',
     clearFilter: 'Clear category filter',
     onlyCategory: (name) => `Showing only ${name}`,
-    quickAdd: 'Quick add',
-    nextStop: 'Next stop',
+    nextStop: 'Quick add',
     missingFields: 'Still needed',
     adding: 'Adding…',
     logExpense: 'Add expense',
-    repayment: 'Repayments',
+    repayment: 'Repayment',
     tripSettings: 'Trip settings',
     membersTitle: 'Members',
     memberName: 'Member name',
@@ -576,7 +657,7 @@ const translations: Record<Language, Translations> = {
       '操作太頻繁，請稍後再試': 'Too many requests. Try again later.',
     },
     // UI Labels
-    totalExpense: 'Total Expense',
+    totalExpense: 'Total spending',
     currency: 'Currency',
     amount: 'Amount',
     date: 'Date',
@@ -604,22 +685,16 @@ const translations: Record<Language, Translations> = {
     confirmPayment: 'Confirm',
     paymentRecorded: 'Payment recorded',
     paymentFailed: 'Could not record payment',
-    paymentRefreshFailed: 'Payment recorded, but refresh failed. Reload before recording another payment.',
+    paymentRefreshFailed: 'Repayment saved, but the ledger hasn’t refreshed.',
     allSettled: 'All settled',
     pendingPayments: count => `${count} payment${count === 1 ? '' : 's'} pending`,
     paymentPrompt: (from, amount, to) => `Confirm ${from} has paid ${amount} to ${to}? This adds a record everyone in the trip can see.`,
-    paymentRecord: (from, amount, to) => `${from} paid ${to} ${amount}`,
-    recordList: 'Record List',
+    recordList: 'Expense history',
 
     // Buttons & Actions
-    tripNotFound: 'Trip Not Found',
-    refreshPage: 'Refresh Page',
-    export: 'Export',
-    share: 'Share',
-    favorite: 'Favorite',
+    export: 'Export to Excel',
+    favorite: 'Save app',
     newTrip: 'New Trip',
-    refresh: 'Refresh',
-    addRecord: 'Add Record',
     updateRecord: 'Update Record',
     cancel: 'Cancel',
     delete: 'Delete',
@@ -634,15 +709,7 @@ const translations: Record<Language, Translations> = {
     other: 'Other',
 
     // Status & Messages
-    noRecords: 'No Records',
-    noSettlements: 'No Settlements',
-    totalPaid: 'Total Paid',
-    totalConsumed: 'Total Consumed',
-    balance: 'Balance',
-    paid: 'Paid',
-    consumed: 'Share',
     even: 'Settled',
-    records: 'records',
 
     // Create Trip
     createTrip: 'Create New Trip',
@@ -652,25 +719,18 @@ const translations: Record<Language, Translations> = {
     startTrip: 'Start Trip',
 
     // Error Messages
-    incompleteData: 'Incomplete Data',
-    pleaseEnterRate: 'Please enter',
-    splitAmountMismatch: 'Split amount mismatch',
-    enterAllSplits: 'Please enter all split amounts',
 
     // List Terms
     paidSuffix: 'paid',
     origPrefix: 'orig.',
-    recordsCount: 'records',
     recordsSuffix: 'records',
 
     // Placeholders
     amountPh: 'Amount',
     notePh: 'Note (Optional)',
-    dateFmt: 'MMM d',
 
     // Select
     currencyLabel: 'HKD',
-    currencySuffix: 'HKD',
 
     // Balances
     totalAdvanced: 'Paid',
@@ -681,7 +741,7 @@ const translations: Record<Language, Translations> = {
     status_pay: 'Owes',
 
     // Error toasts
-    errInvalidAmount: 'Please enter a valid amount',
+    errInvalidAmount: 'Enter an amount greater than 0',
     errMissingFields: 'Missing required fields',
     errSplitNegative: 'Split amount cannot be negative',
     errSplitMismatch: (diff) => `Split mismatch (diff: ${diff})`,
@@ -692,7 +752,7 @@ const translations: Record<Language, Translations> = {
     // Empty states
     emptyRecords: 'No records yet',
     emptyRecordsHint: 'Add your first expense above!',
-    emptySettlements: 'All even — no settlements needed',
+    emptySettlements: 'Everyone’s settled up. No repayments needed.',
     emptyFiltered: 'No records in this category',
     emptyFilteredHint: 'Clear filter to see all',
   },
@@ -720,6 +780,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       // ignore (private mode / quota)
     }
   }, []);
+
+  useEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-HK' : 'en';
+  }, [language]);
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);

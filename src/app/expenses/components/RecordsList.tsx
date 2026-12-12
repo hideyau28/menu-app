@@ -77,7 +77,7 @@ export function RecordsList({
             <div className="text-center py-10">
               <div className="text-5xl mb-3">📭</div>
               <div className="mb-1 text-mist-blue">{categoryFilter ? t.emptyFiltered : t.emptyRecords}</div>
-              <div className="text-xs text-mist-blue/70">{categoryFilter ? t.emptyFilteredHint : t.emptyRecordsHint}</div>
+              <div className="text-xs text-mist-blue">{categoryFilter ? t.emptyFilteredHint : t.emptyRecordsHint}</div>
             </div>
           )}
 
@@ -97,23 +97,23 @@ export function RecordsList({
               };
 
             return (
-              <div key={dateGroup.date} className="border border-gray-800 rounded-2xl overflow-hidden">
+              <div key={dateGroup.date} className="border border-white/15 rounded-2xl overflow-hidden">
                 {/* Date Header Card */}
                 <button
                   type="button"
                   onClick={handleToggle}
                   aria-expanded={isExpanded}
                   aria-controls={datePanelId}
-                  className="w-full flex-wrap gap-y-2 p-4 bg-black hover:bg-gray-900/80 transition-colors flex justify-between items-center"
+                  className="w-full flex-wrap gap-y-2 p-4 bg-night-asphalt hover:bg-white/5 transition-colors flex justify-between items-center"
                 >
                   <div className="flex items-center gap-3">
                     <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-route-cyan/20 bg-route-cyan/10 text-route-cyan">
                       <Calendar className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div className="text-left">
-                      <div className="font-bold text-white">{formatDate(dateGroup.date)}</div>
+                      <div className="font-bold text-cloud-white">{formatDate(dateGroup.date)}</div>
                       <div className="mt-0.5">
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-800 text-xs text-gray-300 font-medium">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-midnight-platform text-xs text-mist-blue font-medium">
                           {dateGroup.expenses.length} {dateGroup.expenses.length === 1 ? t.singleRecord : t.recordsSuffix}
                         </span>
                       </div>
@@ -121,7 +121,7 @@ export function RecordsList({
                   </div>
                   <div className="text-right flex items-center gap-3">
                     <div>
-                      <div className="font-bold text-white text-sm">
+                      <div className="font-mono tabular-nums font-bold text-cloud-white text-sm">
                         {formatHKD(dateGroup.total)}
                       </div>
                     </div>
@@ -133,7 +133,7 @@ export function RecordsList({
 
                 {/* Expanded Records */}
                 {isExpanded && (
-                  <div id={datePanelId} className="px-4 pb-4 space-y-2 bg-black/30">
+                  <div id={datePanelId} className="p-2 space-y-2 bg-night-asphalt">
                     {dateGroup.expenses.map((e) => {
                       const payment = isSettlementRecord(e);
                       const allParticipants = e.participants.length === members.length;
@@ -144,56 +144,53 @@ export function RecordsList({
                             return members.find(m => m.id === memberId)?.name;
                           }).filter(Boolean).join(", ");
 
+                      const cat = findCategory(e.category);
+                      const label = payment ? t.repayment : cat && cat.id !== "settlement" ? t[cat.id] : e.title;
+                      const amount = formatHKD(e.amountHKD);
+                      const description = `${label} ${amount} · ${e.payerName}`;
                       return (
-                        <div key={e.id} className="flex items-stretch bg-[#1c1c1e] rounded-xl border border-gray-800 overflow-hidden">
-                          {/* Category color indicator */}
-                          <div className="w-1 flex-shrink-0" style={{ backgroundColor: CATEGORY_COLORS[e.category || 'other'] || '#6b7280' }} />
-                          <div className={`flex justify-between flex-1 p-3 min-w-0 ${payment ? "items-center" : "flex-col sm:flex-row sm:items-center"}`}>
-                          {payment ? (
-                            <div className="min-w-0 flex-1 break-words pr-3 text-sm text-mist-blue">
-                              {findCategory(e.category)?.icon} {t.paymentRecord(e.payerName, formatHKD(e.amountHKD), beneficiariesText)}
-                            </div>
-                          ) : (
-                          <div className="flex-1 min-w-0 break-words pr-3">
-                            <div className="font-bold text-sm">
-                              {findCategory(e.category)?.icon || "📝"} {(() => { const v = t[e.category as keyof typeof t]; return typeof v === 'string' ? v : e.title; })()}
-                            </div>
-                            <div className="text-xs text-mist-blue mt-0.5">
-                              {members.find(m => m.id === e.payerId)?.name} {t.paidSuffix} • {beneficiariesText}
-                              {e.originalCurrency && e.originalCurrency !== 'HKD' && e.originalAmount && (
-                                <span className="ml-1 text-mist-blue">({t.origPrefix} {e.originalCurrency} {formatOriginalAmount(e.originalAmount, e.originalCurrency)})</span>
+                        <div key={e.id} className="min-w-0 rounded-xl border-l-4 bg-elevated-ink px-3 pt-3 pb-1"
+                          style={{ borderColor: CATEGORY_COLORS[cat?.id ?? "other"] }}>
+                          <div className="flex items-baseline justify-between gap-2 text-sm font-bold">
+                            <span className="min-w-0 break-words">{cat?.icon} {label}</span>
+                            <span className="text-right font-mono tabular-nums">{amount}</span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0 break-words text-xs text-mist-blue">
+                              {payment ? (
+                                <span>{e.payerName} → {beneficiariesText}</span>
+                              ) : (
+                                <>
+                                  {e.payerName} {t.paidSuffix} • {beneficiariesText}
+                                  {e.originalCurrency && e.originalCurrency !== 'HKD' && e.originalAmount != null && (
+                                    <div className="font-mono tabular-nums">{t.origPrefix} {e.originalCurrency} {formatOriginalAmount(e.originalAmount, e.originalCurrency)}</div>
+                                  )}
+                                  {e.note && <div className="mt-1">📝 {e.note}</div>}
+                                </>
                               )}
                             </div>
-                            {e.note && (
-                              <div className="text-xs text-mist-blue mt-1">
-                                <span className="opacity-70">📝</span> {e.note}
-                              </div>
-                            )}
-                          </div>
-                          )}
-                          <div className="text-right flex flex-wrap justify-end items-center gap-0.5 flex-shrink-0">
-                            {!payment && <>
-                            <div className="font-bold text-sm mr-1">{formatHKD(e.amountHKD)}</div>
-                            <button
-                              disabled={e.id.startsWith("temp-")}
-                              onClick={() => onEdit(e)}
-                              className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg text-mist-blue transition-colors hover:bg-signal-amber/15 hover:text-signal-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-amber"
-                              aria-label={t.editRecord}
-                              title={t.editRecord}
-                            >
-                              ✏️
-                            </button>
-                            </>}
-                            <button
-                              disabled={e.id.startsWith("temp-")}
-                              onClick={() => onDelete(e.id)}
-                              className="min-w-11 min-h-11 flex items-center justify-center hover:bg-red-500/20 rounded-lg transition-colors text-mist-blue hover:text-red-400"
-                              aria-label={t.deleteRecord}
-                              title={t.delete}
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                            <div className="flex shrink-0 items-center gap-2">
+                              {!payment && (
+                                <button
+                                  disabled={e.id.startsWith("temp-")}
+                                  onClick={() => onEdit(e)}
+                                  className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-lg text-mist-blue transition-colors hover:bg-signal-amber/15 hover:text-signal-amber focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-amber"
+                                  aria-label={`${t.editRecord} · ${description}`}
+                                  title={t.editRecord}
+                                >
+                                  ✏️
+                                </button>
+                              )}
+                              <button
+                                disabled={e.id.startsWith("temp-")}
+                                onClick={() => onDelete(e.id)}
+                                className="min-w-11 min-h-11 flex items-center justify-center hover:bg-red-500/20 rounded-lg transition-colors text-mist-blue hover:text-red-400"
+                                aria-label={`${t.deleteRecord} · ${description}`}
+                                title={t.delete}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );

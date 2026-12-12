@@ -2,6 +2,11 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { buildTripShareData, copyTextToClipboard } from "../shareUtils";
 
 describe("buildTripShareData", () => {
+  it("shares localized copy without a promotional handle", () => {
+    expect(buildTripShareData(" 東京 ", "url").text).toBe("東京嘅數喺度，撳入去就記得，唔使登記");
+    expect(buildTripShareData("Tokyo", "url", "en").text).toContain("Tokyo");
+  });
+
   it("uses the trip name as the share title", () => {
     const data = buildTripShareData("東京之旅", "https://example.com/expenses?code=ABCD1234");
     expect(data.title).toBe("東京之旅");

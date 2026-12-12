@@ -57,7 +57,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
 
   return (
     <div
-      className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-6"
+      className="fixed inset-0 bg-night-asphalt/70 z-50 flex items-center justify-center p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -65,23 +65,23 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
     >
       <div
         ref={dialogRef}
-        className="bg-[#2c2c2e] rounded-2xl w-full max-w-sm overflow-hidden"
+        className="bg-midnight-platform text-cloud-white border border-white/15 rounded-2xl w-full max-w-sm overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 flex flex-col items-center text-center">
           {!title && <div className="w-12 h-12 rounded-full bg-red-500/15 flex items-center justify-center mb-3">
             <Trash2 className="w-6 h-6 text-red-400" aria-hidden="true" />
           </div>}
-          <h2 id={TITLE_ID} className="text-base font-semibold">
+          <h2 id={TITLE_ID} className="max-w-full break-words text-base font-semibold">
             {title ?? message}
           </h2>
-          <div className="max-w-full text-sm text-gray-300 mt-2 break-words">{title ? message : t.irreversible}</div>
+          <div className="max-w-full text-sm text-mist-blue mt-2 break-words">{title ? message : t.irreversible}</div>
         </div>
-        <div className="flex border-t border-gray-700">
+        <div className="flex border-t border-white/15">
           <button
             ref={cancelRef}
             onClick={onClose}
-            className="flex-1 py-3 text-blue-400 font-medium border-r border-gray-700 active:bg-gray-700/50"
+            className="flex-1 py-3 text-route-cyan font-medium border-r border-white/15 active:bg-white/10"
           >
             {t.cancel}
           </button>
@@ -90,7 +90,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
               onConfirm();
               onClose();
             }}
-            className={`flex-1 py-3 font-bold active:bg-gray-700/50 ${title && !danger ? "text-route-cyan" : "text-red-400"}`}
+            className={`flex-1 py-3 font-bold active:bg-white/10 ${title && !danger ? "bg-route-cyan text-night-asphalt" : "text-red-400"}`}
           >
             {confirmLabel ?? t.deleteConfirm}
           </button>

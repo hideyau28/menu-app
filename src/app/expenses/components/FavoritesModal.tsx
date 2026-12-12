@@ -1,3 +1,4 @@
+import { useTranslation } from "@/contexts/LanguageContext";
 import { useEffect, useRef } from "react";
 
 interface FavoritesModalProps {
@@ -8,6 +9,7 @@ const TITLE_ID = "favorites-modal-title";
 
 // 「如何收藏此 App」教學 modal
 export function FavoritesModal({ onClose }: FavoritesModalProps) {
+  const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -18,6 +20,7 @@ export function FavoritesModal({ onClose }: FavoritesModalProps) {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
         return;
       }
@@ -49,7 +52,7 @@ export function FavoritesModal({ onClose }: FavoritesModalProps) {
 
   return (
     <div
-      className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 bg-night-asphalt/80 flex items-center justify-center z-50 p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -57,33 +60,32 @@ export function FavoritesModal({ onClose }: FavoritesModalProps) {
     >
       <div
         ref={dialogRef}
-        className="bg-[#1c1c1e] rounded-2xl p-6 max-w-md w-full border border-gray-800"
+        className="bg-midnight-platform text-cloud-white rounded-2xl p-6 max-w-md w-full border border-white/15"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 id={TITLE_ID} className="text-xl font-bold mb-4">⭐ 如何收藏此 App？</h2>
-        <div className="space-y-4 text-sm text-gray-300">
+        <h2 id={TITLE_ID} className="text-xl font-bold mb-4">{t.homeTitle}</h2>
+        <div className="space-y-4 text-sm text-mist-blue">
           <div>
-            <div className="font-semibold text-white mb-2">📱 iOS（推薦）：</div>
+            <div className="font-semibold text-cloud-white mb-2">iOS</div>
             <ol className="list-decimal list-inside space-y-1 ml-2">
-              <li>點擊下方「分享」按鈕 <span className="text-blue-400">(↑)</span></li>
-              <li>選擇「加入主畫面」</li>
-              <li>或選擇「加入我的最愛」</li>
+              <li>{t.tapShare} <span className="text-route-cyan">(↑)</span></li>
+              <li>{t.choose} <strong>{t.homeAction}</strong></li>
             </ol>
           </div>
           <div>
-            <div className="font-semibold text-white mb-2">🤖 Android：</div>
+            <div className="font-semibold text-cloud-white mb-2">Android</div>
             <ol className="list-decimal list-inside space-y-1 ml-2">
-              <li>點擊瀏覽器選單 <span className="text-blue-400">(⋮)</span></li>
-              <li>選擇「安裝應用程式」或「加到主螢幕」</li>
+              <li>{t.androidMenu} <span className="text-route-cyan">(⋮)</span></li>
+              <li>{t.choose} <strong>{t.installApp}</strong> {t.or} <strong>{t.homeAction}</strong></li>
             </ol>
           </div>
         </div>
         <button
           ref={closeButtonRef}
           onClick={onClose}
-          className="w-full mt-6 py-3 bg-blue-600 rounded-xl font-bold hover:bg-blue-500 transition-colors"
+          className="w-full mt-6 py-3 bg-route-cyan text-night-asphalt rounded-xl font-bold hover:bg-route-cyan/90 transition-colors"
         >
-          知道了
+          {t.understood}
         </button>
       </div>
     </div>

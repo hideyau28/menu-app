@@ -13,6 +13,9 @@ type Props = {
   reloadTrip: (deletedMemberId?: string) => Promise<boolean | undefined>;
   showToast: (message: string, type?: "success" | "error") => void;
   onClose: () => void;
+  onRename: () => void;
+  onCopy: () => void;
+  onRotated: (code: string) => void;
 };
 
 function updateRecentTrips(code: string, replacement?: string) {
@@ -35,7 +38,7 @@ const field = "min-w-0 w-full rounded-xl border border-white/20 bg-night-asphalt
 const action = "min-h-11 shrink-0 px-2 text-route-cyan disabled:opacity-40";
 const danger = "min-h-11 w-full rounded-xl border border-red-400/40 text-red-400 disabled:opacity-40";
 
-export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose }: Props) {
+export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose, onCopy, onRename, onRotated }: Props) {
   const { t } = useTranslation();
   const router = useRouter();
   const { code, members } = trip;
@@ -105,13 +108,16 @@ export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose }: Prop
 
   function finishTrip(next?: string) {
     updateRecentTrips(code, next);
+    if (next) onRotated(next);
     router.replace(next ? `/expenses?code=${next}` : "/expenses");
     showToast(next ? t.codeChanged : t.tripDeleted);
     onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 sm:items-center">
+    <div onClick={event => {
+      if (event.target === event.currentTarget && !busy && !confirm) onClose();
+    }} className="fixed inset-0 z-50 flex items-end justify-center bg-night-asphalt/70 sm:items-center">
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby="settings-title" tabIndex={-1}
         inert={!!confirm}
         className="max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-midnight-platform px-4 pb-10 outline-none sm:rounded-3xl">
@@ -119,6 +125,17 @@ export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose }: Prop
           <h2 id="settings-title" className="text-lg font-bold">{t.tripSettings}</h2>
           <button className={action} disabled={busy} onClick={onClose}>{t.closeSettings}</button>
         </header>
+        <div className="mb-4 rounded-xl bg-elevated-ink p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate font-semibold">{trip.name}</span>
+            <button disabled={busy} className={action} onClick={onRename}>{t.renameTrip}</button>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-mono tracking-widest">{code}</span>
+            <button disabled={busy} className={action} onClick={onCopy}>{t.copyCode}</button>
+          </div>
+          <p className="text-sm text-mist-blue">{t.shareWarning}</p>
+        </div>
         <fieldset disabled={busy} className="min-w-0 space-y-3">
           <legend className="mb-2 font-semibold text-mist-blue">{t.membersTitle}</legend>
           <ul className="divide-y divide-white/10">
@@ -135,7 +152,7 @@ export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose }: Prop
                     <button className={action} type="button" onClick={() => setEditing(null)}>{t.cancel}</button>
                   </form>
                 ) : (
-                  <div className="flex items-center">
+                  <div className="flex items-center gap-2">
                     <span className="min-w-0 flex-1 break-all">{member.name}</span>
                     <button className={action} onClick={() => setEditing(member)}>{t.renameMember}</button>
                     <button className="min-h-11 px-2 text-red-400" onClick={() => setConfirm(member)}>{t.delete}</button>
@@ -153,7 +170,7 @@ export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose }: Prop
             <button className={action} disabled={!name.trim()}>{t.addMember}</button>
           </form>
           <hr className="my-5 border-white/10" />
-          <button className={danger} onClick={() => setConfirm("rotate")}>{t.changeCode}</button>
+          <button className="mb-6 block min-h-11 w-full rounded-xl border border-white/20 bg-elevated-ink text-cloud-white" onClick={() => setConfirm("rotate")}>{t.changeCode}</button>
           {deleting ? (
             <div className="space-y-3">
               <label className="block text-sm" htmlFor="confirm-trip">{t.deleteTripBody}
@@ -174,7 +191,7 @@ export function TripSettingsSheet({ trip, reloadTrip, showToast, onClose }: Prop
       </div>
       {confirm && (
         <ConfirmModal
-          danger
+          danger={confirm !== "rotate"}
           title={confirm === "rotate" ? t.changeCode : t.deleteMember}
           message={confirm === "rotate" ? t.changeCodeBody : t.deleteMemberPrompt(confirm.name)}
           confirmLabel={confirm === "rotate" ? t.confirmCode : t.delete}

@@ -1,3 +1,5 @@
+import { translations } from "@/contexts/LanguageContext";
+
 // 純函數：組成分享旅程連結嘅 payload（title/text/url）
 // 刻意淨係帶旅程名 + 連結，唔夾帶任何使費/成員等額外資料
 export interface TripShareData {
@@ -6,16 +8,16 @@ export interface TripShareData {
   url: string;
 }
 
-const DEFAULT_TITLE = "旅程記帳";
-const SHARE_TAGLINE = "一齊嚟記帳啦！by @midlife_ai_hk";
-
 export function buildTripShareData(
   tripName: string | null | undefined,
   url: string,
+  language: keyof typeof translations = "zh",
 ): TripShareData {
+  const t = translations[language];
+  const title = tripName?.trim() || t.appTitle;
   return {
-    title: tripName?.trim() || DEFAULT_TITLE,
-    text: SHARE_TAGLINE,
+    title,
+    text: t.shareText(title),
     url,
   };
 }

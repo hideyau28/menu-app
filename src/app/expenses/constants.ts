@@ -78,7 +78,7 @@ export const TOAST_STYLE = {
   error: { ...toastSurface, borderLeft: '4px solid #f87171' },
 } as const;
 
-export const TOAST_DURATION = { success: 2000, error: 3000 } as const;
+export const TOAST_DURATION = { success: 2000, error: 6000 } as const;
 
 export const MEMBER_NAME_EXAMPLES = ['阿明', 'Alex', '阿May', '小強', '阿珍', '阿東', 'Kelly', '阿傑'];
 
@@ -92,5 +92,6 @@ export const getAvatarText = (name: string) => {
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "TWD", "VND", "IDR"]);
 
 export function formatOriginalAmount(amount: number, currency: string): string {
-  return amount.toFixed(ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) ? 0 : 2);
+  return amount.toFixed(ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) ? 0 : 2)
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }

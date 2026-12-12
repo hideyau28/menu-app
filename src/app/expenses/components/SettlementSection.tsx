@@ -12,6 +12,7 @@ interface SettlementSectionProps {
   settlements: Settlement[];
   members: Member[];
   onRecordPayment: (settlement: Settlement) => void;
+  onRefresh?: () => Promise<boolean | undefined>;
   disabled: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -22,12 +23,14 @@ export function SettlementSection({
   settlements,
   members,
   onRecordPayment,
+  onRefresh,
   disabled,
   expanded,
   onToggle,
 }: SettlementSectionProps) {
   const { t } = useTranslation();
 
+  const [refreshing, setRefreshing] = useState(false);
   const panelId = "settlement-section-panel";
 
   const [selected, setSelected] = useState<Settlement | null>(null);
@@ -37,31 +40,45 @@ export function SettlementSection({
 
   return (
     <div className="mb-4 overflow-hidden rounded-2xl border border-route-magenta/25 bg-midnight-platform">
-      <button
-        onClick={onToggle}
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        className="flex w-full min-h-11 items-center justify-between p-4 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-magenta focus-visible:ring-inset"
-      >
-        <div className="flex flex-wrap items-center gap-2">
-          <ArrowLeftRight className="h-4 w-4 text-route-magenta" aria-hidden="true" />
-          <h3 className="font-bold text-cloud-white">{t.settlements}</h3>
-          {statusText && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-                settlements.length === 0
-                  ? 'bg-route-cyan/15 text-route-cyan'
-                  : 'bg-signal-amber/15 text-signal-amber'
-              }`}
-            >
-              {statusText}
-            </span>
-          )}
+      <h3>
+        <button
+          onClick={onToggle}
+          aria-expanded={expanded}
+          aria-controls={panelId}
+          className="flex w-full min-h-11 items-center justify-between p-4 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-magenta focus-visible:ring-inset"
+        >
+          <span className="flex flex-wrap items-center gap-2">
+            <ArrowLeftRight className="h-4 w-4 text-route-magenta" aria-hidden="true" />
+            <span className="font-bold text-cloud-white">{t.settlements}</span>
+            {statusText && (
+              <span
+                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                  settlements.length === 0
+                    ? 'bg-route-cyan/15 text-route-cyan'
+                    : 'bg-signal-amber/15 text-signal-amber'
+                }`}
+              >
+                {statusText}
+              </span>
+            )}
+          </span>
+          <ChevronDown
+            className={`w-5 h-5 text-mist-blue transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+          />
+        </button>
+      </h3>
+      {onRefresh && (
+        <div role="status" className="mx-4 mb-3 rounded-xl bg-signal-amber/10 p-3 text-sm text-signal-amber">
+          <p>{t.paymentRefreshFailed}</p>
+          <button className="min-h-11 font-bold text-route-cyan" disabled={refreshing}
+            onClick={async () => {
+              setRefreshing(true);
+              try { await onRefresh(); } finally { setRefreshing(false); }
+            }}>
+            {refreshing ? t.loading : t.reload}
+          </button>
         </div>
-        <ChevronDown
-          className={`w-5 h-5 text-mist-blue transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
-        />
-      </button>
+      )}
 
       {payment && !disabled && (
         <ConfirmModal
