@@ -1,10 +1,8 @@
 # Session Handoff — 2026-11-22
 
 ## Next
-- iPhone Safari 實機試 a8f0a38：「你係邊位」、記 JPY 後貨幣保留、匯率自動攞、首屏睇唔睇到「記低呢筆」、鍵盤有冇遮、記錄還款
-- 實機有問題就開 UI 第四批修；Fable review 未做嘅：原幣自訂分帳、部分還款、旅程共用匯率（要批 money logic）
-- 用戶自己做：Vercel Firewall rate limit、Neon 用量警報、確認 `.env.example` git 歷史嗰行係 placeholder
-- 另開 task：收緊 `splitValue`（`parseFloat("60abc")` 照過、冇上限）；BalancesSection 已平門檻 0.005 對 ±0.01 唔一致
+- iPhone Safari 實機試 fb0d4e8（本地 375×667 Playwright 已全過：開旅程、你係邊位、HKD/JPY、外幣自訂分帳、編輯、部分還款、加成員、斷網、英文）
+- 用戶自己做：Neon 用量警報；Vercel Firewall rate limit（Claude 可以代設，要用戶批准）
 - App Store、私隱政策頁、自訂網域：用戶 2026-12-12 話遲啲先，暫時唔做
 
 ## 目標
