@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { ChevronDown, Calendar, Trash2 } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { isSettlementRecord } from "@/lib/settlement-records";
-import { findCategory, CATEGORY_COLORS } from "../constants";
+import { findCategory, formatOriginalAmount, CATEGORY_COLORS } from "../constants";
 import type { ExpenseItem, Member } from "../types";
 
 export type DateGroup = { date: string; expenses: ExpenseItem[]; total: number };
@@ -133,7 +133,7 @@ export function RecordsList({
 
                 {/* Expanded Records */}
                 {isExpanded && (
-                  <div className="px-4 pb-4 space-y-2 bg-black/30">
+                  <div id={datePanelId} className="px-4 pb-4 space-y-2 bg-black/30">
                     {dateGroup.expenses.map((e) => {
                       const payment = isSettlementRecord(e);
                       const allParticipants = e.participants.length === members.length;
@@ -161,7 +161,7 @@ export function RecordsList({
                             <div className="text-xs text-gray-500 mt-0.5">
                               {members.find(m => m.id === e.payerId)?.name} {t.paidSuffix} • {beneficiariesText}
                               {e.originalCurrency && e.originalCurrency !== 'HKD' && e.originalAmount && (
-                                <span className="ml-1 text-gray-400">({t.origPrefix} {e.originalCurrency} {e.originalAmount.toFixed(0)})</span>
+                                <span className="ml-1 text-gray-400">({t.origPrefix} {e.originalCurrency} {formatOriginalAmount(e.originalAmount, e.originalCurrency)})</span>
                               )}
                             </div>
                             {e.note && (

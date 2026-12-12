@@ -79,3 +79,9 @@ export const getAvatarText = (name: string) => {
     return name.slice(0, 1);
   }
 };
+
+const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "TWD", "VND", "IDR"]);
+
+export function formatOriginalAmount(amount: number, currency: string): string {
+  return amount.toFixed(ZERO_DECIMAL_CURRENCIES.has(currency.toUpperCase()) ? 0 : 2);
+}
