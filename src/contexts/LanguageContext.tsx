@@ -103,6 +103,7 @@ interface Translations {
   errSplitNegative: string;
   errSplitMismatch: (diff: string) => string;
   errSplitEmpty: string;
+  recordedRate: (currency: string, rate: string) => string;
   errEnterRate: (currency: string) => string;
 
   // Empty states
@@ -211,6 +212,7 @@ const translations: Record<Language, Translations> = {
     errSplitNegative: '分擔金額唔可以係負數',
     errSplitMismatch: (diff) => `分擔金額對唔上 (差額: $${diff})`,
     errSplitEmpty: '請輸入每位嘅分擔金額',
+    recordedRate: (currency, rate) => `沿用記帳時匯率 1 ${currency} = ${rate} HKD`,
     errEnterRate: (currency) => `請先輸入 ${currency} 嘅匯率`,
 
     // Empty states
@@ -317,6 +319,7 @@ const translations: Record<Language, Translations> = {
     errSplitNegative: 'Split amount cannot be negative',
     errSplitMismatch: (diff) => `Split mismatch (diff: $${diff})`,
     errSplitEmpty: 'Please enter every split amount',
+    recordedRate: (currency, rate) => `Using recorded rate 1 ${currency} = ${rate} HKD`,
     errEnterRate: (currency) => `Please enter ${currency} exchange rate first`,
 
     // Empty states

@@ -7,6 +7,7 @@ import { toast, Toaster } from 'sonner';
 import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check, Copy, Loader2, Pencil, ArrowRight } from 'lucide-react';
 import { useTranslation } from '@/contexts/LanguageContext';
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
+import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
 import { resolvePayerId } from '@/lib/payer';
 import { computeBalances, computeSettlements } from '@/lib/settlement';
 import { logger } from '@/lib/logger';
@@ -79,6 +80,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   const [customSplits, setCustomSplits] = useState<Record<string, string>>({});
 
   // Editing State
+  const [editRate, setEditRate] = useState<EditRate>(null);
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
 
   // UI States
@@ -378,17 +380,19 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     return currency;
   };
 
+  const activeEditRate = editRate?.originalCurrency === getFinalCurrency() ? editRate : null;
+
   // 輔助函數：計算 HKD 金額
   const calculateHKD = () => {
     if (!amount) return 0;
     const finalCurrency = getFinalCurrency();
 
-    if (finalCurrency === 'HKD') {
-      return parseFloat(amount);
-    }
-
-    const rate = parseFloat(exchangeRates[finalCurrency] || '0');
-    return parseFloat(amount) * rate;
+    return resolveEditedAmountHKD({
+      editRate,
+      newCurrency: finalCurrency,
+      newAmount: parseFloat(amount),
+      currentRate: parseFloat(exchangeRates[finalCurrency] || '0'),
+    });
   };
 
   // 4. 新增支出 (Add Expense)
@@ -537,6 +541,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   const handleEdit = (expense: NonNullable<typeof data>['expenses'][0]) => {
     if (!data) return;
     setEditingExpenseId(expense.id);
+    setEditRate(getEditRate(expense));
     // Clear any active category filter so user sees the edited record after save
     setCategoryFilter(null);
 
@@ -596,6 +601,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   // 7. 取消編輯 (Cancel Edit)
   const handleCancelEdit = () => {
     setEditingExpenseId(null);
+    setEditRate(null);
     setDate(todayLocalISODate());
     setCategory("dining");
     setPayerId(data?.members[0]?.id ?? "");
@@ -632,17 +638,12 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     }
 
     // Validate exchange rate for non-HKD currencies
-    if (finalCurrency !== 'HKD') {
-      const rate = parseFloat(exchangeRates[finalCurrency] || '0');
-      if (!rate || rate === 0) {
-        showToast(t.errEnterRate(finalCurrency), "error");
-        return;
-      }
+    if (finalCurrency !== 'HKD' && !activeEditRate && !parseFloat(exchangeRates[finalCurrency] || '0')) {
+      showToast(t.errEnterRate(finalCurrency), "error");
+      return;
     }
 
-    const amountHKD = finalCurrency === 'HKD'
-      ? amountValue
-      : amountValue * parseFloat(exchangeRates[finalCurrency] || '0');
+    const amountHKD = calculateHKD();
 
     // 驗證自訂分擔
     if (splitMode === 'custom') {
@@ -1314,7 +1315,12 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
              {((currency !== 'HKD' && currency !== 'OTHER') ||
                (currency === 'OTHER' && customCurrency.trim())) && (
                <div className="space-y-1 rounded-xl border border-signal-amber/30 bg-signal-amber/[0.06] p-2">
-                 <div className="flex items-center gap-2">
+                 {activeEditRate && (
+                   <p className="text-xs text-signal-amber">
+                     {t.recordedRate(activeEditRate.originalCurrency, activeEditRate.rate.toFixed(4))}
+                   </p>
+                 )}
+                 <div className={activeEditRate ? "hidden" : "flex items-center gap-2"}>
                    <span className="whitespace-nowrap rounded-md bg-signal-amber/15 px-2 py-1 font-mono text-xs font-bold text-signal-amber">
                      {getFinalCurrency()}→HKD
                    </span>
@@ -1586,7 +1592,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                if (!payerId) missing.push('付款人');
                if (participantIds.length === 0) missing.push('分擔者');
                const finalCur = getFinalCurrency();
-               if (finalCur !== 'HKD' && !parseFloat(exchangeRates[finalCur] || '0')) missing.push('匯率');
+               if (finalCur !== 'HKD' && !activeEditRate && !parseFloat(exchangeRates[finalCur] || '0')) missing.push('匯率');
                return missing.length > 0 ? (
                  <div className="text-center text-xs text-mist-blue">
                    仲未填：<span className="font-medium text-signal-amber">{missing.join('、')}</span>
