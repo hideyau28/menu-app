@@ -216,7 +216,7 @@ export function CreateTripScreen({
               href="https://www.instagram.com/midlife_ai_hk"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-mist-blue hover:text-cloud-white transition-colors"
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs text-mist-blue hover:text-cloud-white transition-colors"
             >
               <span>{t.madeBy}</span>
               <span className="font-medium">@midlife_ai_hk</span>
