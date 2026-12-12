@@ -1,3 +1,5 @@
+import { UserFacingError } from "./action-result";
+
 // 系統邊界輸入驗證 (Zod)
 // 只做驗證，唔改任何金額。自訂分帳逐項轉仙後，總和必須同港幣總額嘅仙數完全一致。
 import { z } from "zod";
@@ -126,10 +128,10 @@ export const renameTripSchema = z.object({
  * （client 會將 error.message 直接顯示喺 toast）。
  */
 export function parseOrThrow<T>(schema: z.ZodType<T>, input: unknown): T {
-  const result = schema.safeParse(input);
+  const result = schema.safeParse(input, { error: () => "輸入資料無效" });
   if (!result.success) {
     const msg = result.error.issues[0]?.message ?? "輸入資料無效";
-    throw new Error(msg);
+    throw new UserFacingError(msg);
   }
   return result.data;
 }

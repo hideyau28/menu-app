@@ -1,6 +1,8 @@
+import { UserFacingError } from "./action-result";
+
 // 輕量級限流（in-memory fixed-window）
 //
-// 適用場景：單一長駐 Node 進程（例如本 repo 嘅 Dockerfile：`npm start`）。
+// 適用場景：單一長駐 Node 進程。
 // 喺 serverless / 多實例環境，每個實例各有獨立記憶體，限流會較鬆 —
 // 商用大規模部署應改用 Upstash Redis（見 README 部署備註）。
 //
@@ -55,6 +57,6 @@ export async function enforceRateLimit(
 ): Promise<void> {
   const ip = await clientIp();
   if (!rateLimit(`${action}:${ip}`, limit, windowMs)) {
-    throw new Error("操作太頻繁，請稍後再試");
+    throw new UserFacingError("操作太頻繁，請稍後再試");
   }
 }

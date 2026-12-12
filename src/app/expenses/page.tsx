@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState, useRef, useOptimistic, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { unwrap } from "@/lib/action-result";
 import { createTrip, getTripByCode, addExpense, deleteExpense, updateExpense, renameTrip } from "./actions";
 import { toast, Toaster } from 'sonner';
 import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check, Copy, Loader2, Pencil, ArrowRight } from 'lucide-react';
@@ -175,7 +176,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           setData(res);
           // 記住呢個旅程，俾首頁 `/` 下次直接 resume
           // （修正：之前 BottomNav 係死碼，冇人寫呢個 cookie，所以 resume 從來唔 work）
-          document.cookie = `last_trip_code=${res.code}; path=/; max-age=2592000; samesite=lax`;
+          document.cookie = `last_trip_code=${res.code}; path=/; max-age=2592000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
           // 預設填入第一個成員並全選參與者
           setPayerId(prev => resolvePayerId(prev, res.members));
           setParticipantIds(res.members.map((m) => m.id));
@@ -354,7 +355,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     }, 30000);
 
     try {
-      const res = await createTrip(trimmedName, members);
+      const res = unwrap(await createTrip(trimmedName, members));
       clearTimeout(safetyTimer);
       // 成功後直接跳轉，不需要存 localStorage，因為跳轉後的 URL 包含 code，會觸發上面的 useEffect
       setCreatedCode(res.code);
@@ -471,7 +472,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       try {
         applyOptimistic({ type: 'add', expense: tempExpense }); // 即時顯示
         setSubmitting(true);
-        await addExpense({
+        unwrap(await addExpense({
           code: data.code,
           title: tempExpense.title,
           category,
@@ -483,7 +484,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           originalCurrency: finalCurrency,
           originalAmount: amountValue,
           customSplits: splitMode === 'custom' ? customSplits : undefined,
-        });
+        }));
 
         // #2: Auto-expand the date of the newly added expense
         setExpandedDates((prev) => (prev.includes(date) ? prev : [...prev, date]));
@@ -531,7 +532,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
             ...payment, participants, id: `temp-${Date.now()}`, payerName: s.from, note: null,
           },
         });
-        await addExpense({ ...payment, code: data.code, participantIds: participants });
+        unwrap(await addExpense({ ...payment, code: data.code, participantIds: participants }));
         if (!await reloadTrip()) {
           setPaymentNeedsRefresh(true);
           showToast(t.paymentRefreshFailed, "error");
@@ -557,7 +558,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         startTransition(async () => {
           applyOptimistic({ type: 'delete', id: expenseId }); // 即時移除
           try {
-            await deleteExpense(data.code, expenseId);
+            unwrap(await deleteExpense(data.code, expenseId));
             await reloadTrip();
             showToast("已刪除");
           } catch (e) {
@@ -726,7 +727,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       try {
         applyOptimistic({ type: 'update', expense: updatedExpense }); // 即時反映
         setSubmitting(true);
-        await updateExpense({
+        unwrap(await updateExpense({
           code: data.code,
           expenseId: editingExpenseId,
           title: updatedExpense.title,
@@ -739,7 +740,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           originalCurrency: finalCurrency,
           originalAmount: amountValue,
           customSplits: splitMode === 'custom' ? customSplits : undefined,
-        });
+        }));
 
         handleCancelEdit();
         await reloadTrip(); // server 真值回來，optimistic 自動退場
@@ -1120,11 +1121,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                   }
                   try {
                     setNameSaving(true);
-                    await renameTrip(data.code, trimmed);
+                    unwrap(await renameTrip(data.code, trimmed));
                     await reloadTrip();
                     showToast("已改旅程名");
-                  } catch {
-                    showToast("改名失敗", "error");
+                  } catch (e) {
+                    showToast(e instanceof Error ? e.message : "改名失敗", "error");
                   } finally {
                     setNameSaving(false);
                     setNameEditing(false);

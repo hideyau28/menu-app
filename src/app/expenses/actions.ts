@@ -1,5 +1,6 @@
 "use server";
 
+import { type ActionResult, UserFacingError, toActionError } from "@/lib/action-result";
 import { randomInt } from "crypto";
 import { query, getClient } from "@/lib/db";
 import { revalidatePath } from "next/cache";
@@ -24,58 +25,56 @@ function generateCode(): string {
   return code;
 }
 
+const MAX_CODE_ATTEMPTS = 5;
+
 // Fix #1: Removed post-COMMIT verify logic that could cause double-ROLLBACK
 // Fix #10: Added server-side input sanitization
-export async function createTrip(name: string, memberNames: string[]) {
-  await enforceRateLimit("createTrip", 20, 60_000);
-
-  // 邊界驗證（Zod）：先過濾空白成員，再驗證
-  const filteredMembers = memberNames.map((n) => n.trim()).filter(Boolean);
-  const input = parseOrThrow(createTripSchema, { name, memberNames: filteredMembers });
-  const trimmedName = input.name;
-  const trimmedMembers = input.memberNames;
-
-  const client = await getClient();
+export async function createTrip(name: string, memberNames: string[]): Promise<ActionResult<{ code: string }>> {
   try {
-    await client.query("BEGIN");
+    await enforceRateLimit("createTrip", 20, 60_000);
 
-    let code = generateCode();
-    let tripId: string;
+    // 邊界驗證（Zod）：先過濾空白成員，再驗證
+    const filteredMembers = memberNames.map((n) => n.trim()).filter(Boolean);
+    const input = parseOrThrow(createTripSchema, { name, memberNames: filteredMembers });
+    const trimmedName = input.name;
+    const trimmedMembers = input.memberNames;
 
-    while (true) {
-      try {
+    const client = await getClient();
+    try {
+      await client.query("BEGIN");
+
+      let code = "";
+      let tripId: string | undefined;
+      for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
+        code = generateCode();
         const tripResult = await client.query<{ id: string }>(
-          "INSERT INTO trips (name, trip_code) VALUES ($1, $2) RETURNING id",
+          "INSERT INTO trips (name, trip_code) VALUES ($1, $2) ON CONFLICT (trip_code) DO NOTHING RETURNING id",
           [trimmedName, code]
         );
-        tripId = tripResult.rows[0].id;
-        break;
-      } catch (e) {
-        // unique violation (Postgres error code 23505)
-        if ((e as { code?: string })?.code === "23505") {
-          code = generateCode();
-        } else {
-          throw e;
-        }
+        tripId = tripResult.rows[0]?.id;
+        if (tripId) break;
       }
-    }
+      if (!tripId) throw new Error("Trip code attempts exhausted");
 
-    for (const memberName of trimmedMembers) {
-      await client.query(
-        "INSERT INTO members (trip_id, name) VALUES ($1, $2)",
-        [tripId, memberName]
-      );
-    }
+      for (const memberName of trimmedMembers) {
+        await client.query(
+          "INSERT INTO members (trip_id, name) VALUES ($1, $2)",
+          [tripId, memberName]
+        );
+      }
 
-    await client.query("COMMIT");
-    revalidatePath('/expenses');
-    return { code };
+      await client.query("COMMIT");
+      revalidatePath('/expenses');
+      return { ok: true, data: { code } };
+    } catch (e) {
+      await client.query("ROLLBACK");
+      const errorMsg = e instanceof Error ? e.message : "Unknown error during trip creation";
+      throw new Error(`Failed to create trip: ${errorMsg}`);
+    } finally {
+      client.release();
+    }
   } catch (e) {
-    await client.query("ROLLBACK");
-    const errorMsg = e instanceof Error ? e.message : "Unknown error during trip creation";
-    throw new Error(`Failed to create trip: ${errorMsg}`);
-  } finally {
-    client.release();
+    return { ok: false, error: toActionError(e) };
   }
 }
 
@@ -188,6 +187,8 @@ export async function getTripByCode(code: string) {
   };
 }
 
+const MAX_TRIP_EXPENSES = 2000;
+
 export async function addExpense(payload: {
   code: string;
   title: string;
@@ -200,143 +201,167 @@ export async function addExpense(payload: {
   originalCurrency?: string;
   originalAmount?: number;
   customSplits?: Record<string, string>;
-}) {
-  await enforceRateLimit("mutate", 120, 60_000);
-  const input = parseOrThrow(addExpenseSchema, payload);
-
-  const client = await getClient();
+}): Promise<ActionResult<void>> {
   try {
-    await client.query("BEGIN");
+    await enforceRateLimit("mutate", 120, 60_000);
+    const input = parseOrThrow(addExpenseSchema, payload);
 
-    const tripResult = await client.query<{ id: string }>(
-      "SELECT id FROM trips WHERE trip_code = $1",
-      [input.code]
-    );
+    const client = await getClient();
+    try {
+      await client.query("BEGIN");
 
-    if (tripResult.rows.length === 0) throw new Error("Trip not found");
-
-    const tripId = tripResult.rows[0].id;
-
-    // 驗證付款人 + 分擔者都屬於呢個旅程（安全：防止跨 trip 注入 member id）
-    const memberIds = Array.from(new Set([input.payerId, ...input.participantIds]));
-    const memberCheck = await client.query<{ id: string }>(
-      "SELECT id FROM members WHERE trip_id = $1 AND id = ANY($2)",
-      [tripId, memberIds]
-    );
-    const validIds = new Set(memberCheck.rows.map((r) => r.id));
-    if (
-      !validIds.has(input.payerId) ||
-      input.participantIds.some((id) => !validIds.has(id))
-    ) {
-      throw new Error("付款人或分擔者唔屬於呢個旅程");
-    }
-
-    const cents = Math.round(input.amountHKD * 100);
-    const originalCents = input.originalAmount
-      ? Math.round(input.originalAmount * 100)
-      : cents;
-    const currency = input.originalCurrency || 'HKD';
-
-    const expenseResult = await client.query<{ id: string }>(
-      `INSERT INTO expenses
-        (trip_id, title, category, note, payer_member_id, total_amount_hkd_cents, date, original_currency, original_amount_cents)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING id`,
-      [
-        tripId,
-        input.title,
-        input.category ?? null,
-        input.note ?? null,
-        input.payerId,
-        cents,
-        input.date,
-        currency,
-        originalCents,
-      ]
-    );
-
-    const expenseId = expenseResult.rows[0].id;
-
-    for (const memberId of input.participantIds) {
-      const customAmount = input.customSplits?.[memberId];
-      const amountCents = customAmount
-        ? Math.round(parseFloat(customAmount) * 100)
-        : null; // null means equal split
-
-      await client.query(
-        "INSERT INTO expense_participants (expense_id, member_id, amount_cents) VALUES ($1, $2, $3)",
-        [expenseId, memberId, amountCents]
+      const tripResult = await client.query<{ id: string }>(
+        "SELECT id FROM trips WHERE trip_code = $1 FOR UPDATE",
+        [input.code]
       );
-    }
 
-    await client.query("COMMIT");
-    revalidatePath('/expenses');
+      if (tripResult.rows.length === 0) throw new UserFacingError("搵唔到呢個旅程");
+
+      const tripId = tripResult.rows[0].id;
+
+      // 上面鎖住同一個旅程，避免同步新增時一齊通過上限檢查。
+      const expenses = await client.query<{ count: number }>(
+        "SELECT COUNT(*)::int AS count FROM expenses WHERE trip_id = $1",
+        [tripId]
+      );
+      if (expenses.rows[0].count >= MAX_TRIP_EXPENSES) {
+        throw new UserFacingError(`呢個旅程嘅記錄已經到上限（${MAX_TRIP_EXPENSES} 筆）`);
+      }
+
+      // 驗證付款人 + 分擔者都屬於呢個旅程（安全：防止跨 trip 注入 member id）
+      const memberIds = Array.from(new Set([input.payerId, ...input.participantIds]));
+      const memberCheck = await client.query<{ id: string }>(
+        "SELECT id FROM members WHERE trip_id = $1 AND id = ANY($2)",
+        [tripId, memberIds]
+      );
+      const validIds = new Set(memberCheck.rows.map((r) => r.id));
+      if (
+        !validIds.has(input.payerId) ||
+        input.participantIds.some((id) => !validIds.has(id))
+      ) {
+        throw new UserFacingError("付款人或分擔者唔屬於呢個旅程");
+      }
+
+      const cents = Math.round(input.amountHKD * 100);
+      const originalCents = input.originalAmount
+        ? Math.round(input.originalAmount * 100)
+        : cents;
+      const currency = input.originalCurrency || 'HKD';
+
+      const expenseResult = await client.query<{ id: string }>(
+        `INSERT INTO expenses
+          (trip_id, title, category, note, payer_member_id, total_amount_hkd_cents, date, original_currency, original_amount_cents)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+         RETURNING id`,
+        [
+          tripId,
+          input.title,
+          input.category ?? null,
+          input.note ?? null,
+          input.payerId,
+          cents,
+          input.date,
+          currency,
+          originalCents,
+        ]
+      );
+
+      const expenseId = expenseResult.rows[0].id;
+
+      for (const memberId of input.participantIds) {
+        const customAmount = input.customSplits?.[memberId];
+        const amountCents = customAmount
+          ? Math.round(parseFloat(customAmount) * 100)
+          : null; // null means equal split
+
+        await client.query(
+          "INSERT INTO expense_participants (expense_id, member_id, amount_cents) VALUES ($1, $2, $3)",
+          [expenseId, memberId, amountCents]
+        );
+      }
+
+      await client.query("COMMIT");
+      revalidatePath('/expenses');
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
+    return { ok: true, data: undefined };
   } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
+    return { ok: false, error: toActionError(e) };
   }
 }
 
 // Fix #4: Added transaction and ownership check (consistent with updateExpense)
-export async function deleteExpense(code: string, expenseId: string) {
-  await enforceRateLimit("mutate", 120, 60_000);
-  const input = parseOrThrow(deleteExpenseSchema, { code, expenseId });
-
-  const client = await getClient();
+export async function deleteExpense(code: string, expenseId: string): Promise<ActionResult<void>> {
   try {
-    await client.query("BEGIN");
+    await enforceRateLimit("mutate", 120, 60_000);
+    const input = parseOrThrow(deleteExpenseSchema, { code, expenseId });
 
-    const tripResult = await client.query<{ id: string }>(
-      "SELECT id FROM trips WHERE trip_code = $1",
-      [input.code]
-    );
-    if (tripResult.rows.length === 0) {
-      throw new Error("Trip not found");
+    const client = await getClient();
+    try {
+      await client.query("BEGIN");
+
+      const tripResult = await client.query<{ id: string }>(
+        "SELECT id FROM trips WHERE trip_code = $1",
+        [input.code]
+      );
+      if (tripResult.rows.length === 0) {
+        throw new UserFacingError("搵唔到呢個旅程");
+      }
+      const tripId = tripResult.rows[0].id;
+
+      const expenseCheck = await client.query(
+        "SELECT id FROM expenses WHERE id = $1 AND trip_id = $2",
+        [input.expenseId, tripId]
+      );
+      if (expenseCheck.rows.length === 0) {
+        throw new UserFacingError("搵唔到呢筆記錄");
+      }
+
+      await client.query(
+        "DELETE FROM expenses WHERE id = $1 AND trip_id = $2",
+        [input.expenseId, tripId]
+      );
+
+      await client.query("COMMIT");
+      revalidatePath('/expenses');
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
     }
-    const tripId = tripResult.rows[0].id;
-
-    const expenseCheck = await client.query(
-      "SELECT id FROM expenses WHERE id = $1 AND trip_id = $2",
-      [input.expenseId, tripId]
-    );
-    if (expenseCheck.rows.length === 0) {
-      throw new Error("Expense not found or does not belong to this trip");
-    }
-
-    await client.query(
-      "DELETE FROM expenses WHERE id = $1 AND trip_id = $2",
-      [input.expenseId, tripId]
-    );
-
-    await client.query("COMMIT");
-    revalidatePath('/expenses');
+    return { ok: true, data: undefined };
   } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
+    return { ok: false, error: toActionError(e) };
   }
 }
 
-export async function renameTrip(code: string, newName: string) {
-  await enforceRateLimit("mutate", 120, 60_000);
-  const input = parseOrThrow(renameTripSchema, { code, newName });
-  const trimmed = input.newName;
-
-  const client = await getClient();
+export async function renameTrip(code: string, newName: string): Promise<ActionResult<void>> {
   try {
-    const result = await client.query(
-      "UPDATE trips SET name = $1 WHERE trip_code = $2",
-      [trimmed, input.code]
-    );
-    if (result.rowCount === 0) {
-      throw new Error("Trip not found");
+    await enforceRateLimit("mutate", 120, 60_000);
+    const input = parseOrThrow(renameTripSchema, { code, newName });
+    const trimmed = input.newName;
+
+    const client = await getClient();
+    try {
+      const result = await client.query(
+        "UPDATE trips SET name = $1 WHERE trip_code = $2",
+        [trimmed, input.code]
+      );
+      if (result.rowCount === 0) {
+        throw new UserFacingError("搵唔到呢個旅程");
+      }
+      revalidatePath('/expenses');
+    } finally {
+      client.release();
     }
-    revalidatePath('/expenses');
-  } finally {
-    client.release();
+    return { ok: true, data: undefined };
+  } catch (e) {
+    return { ok: false, error: toActionError(e) };
   }
 }
 
@@ -353,104 +378,109 @@ export async function updateExpense(payload: {
   originalCurrency?: string;
   originalAmount?: number;
   customSplits?: Record<string, string>;
-}) {
-  await enforceRateLimit("mutate", 120, 60_000);
-  const input = parseOrThrow(updateExpenseSchema, payload);
-
-  const client = await getClient();
+}): Promise<ActionResult<void>> {
   try {
-    await client.query("BEGIN");
+    await enforceRateLimit("mutate", 120, 60_000);
+    const input = parseOrThrow(updateExpenseSchema, payload);
 
-    // 1. 驗證 trip 存在
-    const tripResult = await client.query<{ id: string }>(
-      "SELECT id FROM trips WHERE trip_code = $1",
-      [input.code]
-    );
-    if (tripResult.rows.length === 0) {
-      throw new Error("Trip not found");
-    }
-    const tripId = tripResult.rows[0].id;
+    const client = await getClient();
+    try {
+      await client.query("BEGIN");
 
-    // 2. 驗證 expense 屬於此 trip
-    const expenseCheck = await client.query(
-      "SELECT id FROM expenses WHERE id = $1 AND trip_id = $2",
-      [input.expenseId, tripId]
-    );
-    if (expenseCheck.rows.length === 0) {
-      throw new Error("Expense not found or does not belong to this trip");
-    }
+      // 1. 驗證 trip 存在
+      const tripResult = await client.query<{ id: string }>(
+        "SELECT id FROM trips WHERE trip_code = $1",
+        [input.code]
+      );
+      if (tripResult.rows.length === 0) {
+        throw new UserFacingError("搵唔到呢個旅程");
+      }
+      const tripId = tripResult.rows[0].id;
 
-    // 2b. 驗證付款人 + 分擔者都屬於呢個旅程（安全：防止跨 trip 注入 member id）
-    const memberIds = Array.from(new Set([input.payerId, ...input.participantIds]));
-    const memberCheck = await client.query<{ id: string }>(
-      "SELECT id FROM members WHERE trip_id = $1 AND id = ANY($2)",
-      [tripId, memberIds]
-    );
-    const validIds = new Set(memberCheck.rows.map((r) => r.id));
-    if (
-      !validIds.has(input.payerId) ||
-      input.participantIds.some((id) => !validIds.has(id))
-    ) {
-      throw new Error("付款人或分擔者唔屬於呢個旅程");
-    }
+      // 2. 驗證 expense 屬於此 trip
+      const expenseCheck = await client.query(
+        "SELECT id FROM expenses WHERE id = $1 AND trip_id = $2",
+        [input.expenseId, tripId]
+      );
+      if (expenseCheck.rows.length === 0) {
+        throw new UserFacingError("搵唔到呢筆記錄");
+      }
 
-    // 3. 更新 expenses 表
-    const cents = Math.round(input.amountHKD * 100);
-    const originalCents = input.originalAmount
-      ? Math.round(input.originalAmount * 100)
-      : cents;
-    const currency = input.originalCurrency || 'HKD';
+      // 2b. 驗證付款人 + 分擔者都屬於呢個旅程（安全：防止跨 trip 注入 member id）
+      const memberIds = Array.from(new Set([input.payerId, ...input.participantIds]));
+      const memberCheck = await client.query<{ id: string }>(
+        "SELECT id FROM members WHERE trip_id = $1 AND id = ANY($2)",
+        [tripId, memberIds]
+      );
+      const validIds = new Set(memberCheck.rows.map((r) => r.id));
+      if (
+        !validIds.has(input.payerId) ||
+        input.participantIds.some((id) => !validIds.has(id))
+      ) {
+        throw new UserFacingError("付款人或分擔者唔屬於呢個旅程");
+      }
 
-    await client.query(
-      `UPDATE expenses
-       SET title = $1,
-           category = $2,
-           note = $3,
-           payer_member_id = $4,
-           total_amount_hkd_cents = $5,
-           date = $6,
-           original_currency = $7,
-           original_amount_cents = $8,
-           updated_at = NOW()
-       WHERE id = $9`,
-      [
-        input.title,
-        input.category ?? null,
-        input.note ?? null,
-        input.payerId,
-        cents,
-        input.date,
-        currency,
-        originalCents,
-        input.expenseId,
-      ]
-    );
-
-    // 4. 刪除舊的參與者記錄
-    await client.query(
-      "DELETE FROM expense_participants WHERE expense_id = $1",
-      [input.expenseId]
-    );
-
-    // 5. 插入新的參與者記錄
-    for (const memberId of input.participantIds) {
-      const customAmount = input.customSplits?.[memberId];
-      const amountCents = customAmount
-        ? Math.round(parseFloat(customAmount) * 100)
-        : null; // null 表示平均分擔
+      // 3. 更新 expenses 表
+      const cents = Math.round(input.amountHKD * 100);
+      const originalCents = input.originalAmount
+        ? Math.round(input.originalAmount * 100)
+        : cents;
+      const currency = input.originalCurrency || 'HKD';
 
       await client.query(
-        "INSERT INTO expense_participants (expense_id, member_id, amount_cents) VALUES ($1, $2, $3)",
-        [input.expenseId, memberId, amountCents]
+        `UPDATE expenses
+         SET title = $1,
+             category = $2,
+             note = $3,
+             payer_member_id = $4,
+             total_amount_hkd_cents = $5,
+             date = $6,
+             original_currency = $7,
+             original_amount_cents = $8,
+             updated_at = NOW()
+         WHERE id = $9`,
+        [
+          input.title,
+          input.category ?? null,
+          input.note ?? null,
+          input.payerId,
+          cents,
+          input.date,
+          currency,
+          originalCents,
+          input.expenseId,
+        ]
       );
-    }
 
-    await client.query("COMMIT");
-    revalidatePath('/expenses');
+      // 4. 刪除舊的參與者記錄
+      await client.query(
+        "DELETE FROM expense_participants WHERE expense_id = $1",
+        [input.expenseId]
+      );
+
+      // 5. 插入新的參與者記錄
+      for (const memberId of input.participantIds) {
+        const customAmount = input.customSplits?.[memberId];
+        const amountCents = customAmount
+          ? Math.round(parseFloat(customAmount) * 100)
+          : null; // null 表示平均分擔
+
+        await client.query(
+          "INSERT INTO expense_participants (expense_id, member_id, amount_cents) VALUES ($1, $2, $3)",
+          [input.expenseId, memberId, amountCents]
+        );
+      }
+
+      await client.query("COMMIT");
+      revalidatePath('/expenses');
+    } catch (e) {
+      await client.query("ROLLBACK");
+      throw e;
+    } finally {
+      client.release();
+    }
+    return { ok: true, data: undefined };
   } catch (e) {
-    await client.query("ROLLBACK");
-    throw e;
-  } finally {
-    client.release();
+    return { ok: false, error: toActionError(e) };
   }
 }
