@@ -108,7 +108,7 @@ export async function getTripByCode(code: string) {
 
   const expensesResult = await query(
     `SELECT
-      e.id, e.title, e.category, e.note, e.date,
+      e.id, e.title, e.category, e.note, to_char(e.date, 'YYYY-MM-DD') AS date,
       e.payer_member_id, e.total_amount_hkd_cents,
       e.original_currency, e.original_amount_cents,
       m.name as payer_name
@@ -124,7 +124,7 @@ export async function getTripByCode(code: string) {
     title: string;
     category: string | null;
     note: string | null;
-    date: Date;
+    date: string; // to_char: avoids server-timezone shifts of DATE values
     payer_member_id: string;
     total_amount_hkd_cents: number;
     original_currency: string | null;
@@ -169,7 +169,7 @@ export async function getTripByCode(code: string) {
       title: expRow.title,
       category: expRow.category,
       note: expRow.note,
-      date: expRow.date.toISOString().slice(0, 10),
+      date: expRow.date,
       payerId: expRow.payer_member_id,
       payerName: expRow.payer_name,
       amountHKD: expRow.total_amount_hkd_cents / 100,
