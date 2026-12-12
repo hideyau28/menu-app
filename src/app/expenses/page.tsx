@@ -8,6 +8,7 @@ import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check
 import { useTranslation } from '@/contexts/LanguageContext';
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
 import { resolvePayerId } from '@/lib/payer';
+import { computeBalances, computeSettlements } from '@/lib/settlement';
 import { logger } from '@/lib/logger';
 import { applyExpenseOptimistic, type TripData, type ExpenseItem } from "./types";
 import {
@@ -856,86 +857,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   };
 
   // 計算結餘 (Balances)
-  const balances = useMemo(() => {
-    if (!data) return {};
-    const bal: Record<string, number> = {};
-    data.members.forEach((m) => (bal[m.id] = 0));
-
-    optimisticExpenses.forEach((e) => {
-      // Payer adds full amount
-      bal[e.payerId] += e.amountHKD;
-
-      // Participants subtract their share
-      e.participants.forEach((participant) => {
-        const memberId = typeof participant === 'string' ? participant : participant.id;
-
-        if (bal[memberId] !== undefined) {
-          // Check if custom split exists
-          const customAmount = typeof participant === 'object' ? participant.customAmount : undefined;
-          const share = customAmount !== undefined
-            ? customAmount
-            : e.amountHKD / e.participants.length;
-
-          bal[memberId] -= share;
-        }
-      });
-    });
-
-    return bal;
-  }, [data, optimisticExpenses]);
+  const balances = useMemo(() => (data ? computeBalances(data.members, optimisticExpenses) : {}), [data, optimisticExpenses]);
 
   // 計算還款建議 (Settlement Plan)
-  const settlements = useMemo(() => {
-    if (!data) return [];
-
-    // 建立債務人和債權人列表
-    const debtors: Array<{ id: string; name: string; amount: number }> = [];
-    const creditors: Array<{ id: string; name: string; amount: number }> = [];
-
-    Object.entries(balances).forEach(([id, balance]) => {
-      const member = data.members.find((m) => m.id === id);
-      if (!member) return;
-
-      if (balance < -0.01) {
-        // 欠錢者 (negative balance)
-        debtors.push({ id, name: member.name, amount: Math.abs(balance) });
-      } else if (balance > 0.01) {
-        // 借錢者 (positive balance)
-        creditors.push({ id, name: member.name, amount: balance });
-      }
-    });
-
-    // 按金額排序（由大到小）
-    debtors.sort((a, b) => b.amount - a.amount);
-    creditors.sort((a, b) => b.amount - a.amount);
-
-    // 生成還款建議
-    const transactions: Array<{ from: string; to: string; fromId: string; toId: string; amount: number }> = [];
-    let i = 0;
-    let j = 0;
-
-    while (i < debtors.length && j < creditors.length) {
-      const debtor = debtors[i];
-      const creditor = creditors[j];
-      const payment = Math.min(debtor.amount, creditor.amount);
-
-      transactions.push({
-        from: debtor.name,
-        to: creditor.name,
-        fromId: debtor.id,
-        toId: creditor.id,
-        amount: payment,
-      });
-
-      debtor.amount -= payment;
-      creditor.amount -= payment;
-
-      if (debtor.amount < 0.01) i++;
-      if (creditor.amount < 0.01) j++;
-    }
-
-    return transactions;
-  }, [data, balances]);
+  const settlements = useMemo(() => (data ? computeSettlements(data.members, balances) : []), [data, balances]);
 
   // 日期分組 (Group expenses by date, with optional category filter for display)
   const expensesByDate = useMemo(() => {

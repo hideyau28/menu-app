@@ -16,7 +16,7 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 ## 🔴 Money (do not touch without the user's explicit approval)
 
 - DB stores integer cents (`*_cents`); `Math.round(x * 100)` in `actions.ts` is the only conversion point. Do not switch to floats or change rounding.
-- Balances and settlement suggestions live in the `balances` / `settlements` useMemos in `expenses/page.tsx`:
+- Balances and settlement suggestions live in `src/lib/settlement.ts` (`computeBalances` / `computeSettlements`, called from the `balances` / `settlements` useMemos in `expenses/page.tsx`), pinned by `src/lib/__tests__/settlement.test.ts`:
   equal share = `amountHKD / participants.length`, ±0.01 counts as settled. Do not change, "simplify", or move this logic into components.
 - Each `participants` item is either a `string` (equal split) or `{ id, customAmount }` (custom). In the DB, `amount_cents IS NULL` means equal split. Keep both forms.
 - "Paid" checkmarks are keyed by `${from}→${to}@${amount.toFixed(1)}`. Changing rounding or display format silently drops checkmarks users already ticked.
