@@ -1,5 +1,6 @@
 import { formatHKD } from "@/lib/formatHKD";
-import { useState } from "react";
+import { parseRepaymentAmount, repaymentLimit } from "@/lib/repayment";
+import { useCallback, useState } from "react";
 import { ChevronDown, ArrowRight, ArrowLeftRight } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { avatarStyle, getAvatarText } from "../constants";
@@ -12,7 +13,7 @@ interface SettlementSectionProps {
   settlements: Settlement[];
   meId: string | null;
   members: Member[];
-  onRecordPayment: (settlement: Settlement) => void;
+  onRecordPayment: (settlement: Settlement, amountHKD: number) => void;
   onRefresh?: () => Promise<boolean | undefined>;
   disabled: boolean;
   expanded: boolean;
@@ -36,14 +37,18 @@ export function SettlementSection({
   const panelId = "settlement-section-panel";
 
   const [selected, setSelected] = useState<Settlement | null>(null);
+  const [amount, setAmount] = useState("");
+  const closePayment = useCallback(() => setSelected(null), []);
   const payment = settlements.find(s => s.fromId === selected?.fromId &&
     s.toId === selected.toId && s.amount === selected.amount);
+  const parsed = parseRepaymentAmount(amount, payment?.amountHKD ?? 0);
   const statusText = settlements.length ? t.pendingPayments(settlements.length) : t.allSettled;
 
   return (
     <div className="mb-4 overflow-hidden rounded-2xl border border-route-magenta/25 bg-midnight-platform">
       <h3>
         <button
+          id="settlement-toggle"
           onClick={onToggle}
           aria-expanded={expanded}
           aria-controls={panelId}
@@ -85,11 +90,28 @@ export function SettlementSection({
       {payment && !disabled && (
         <ConfirmModal
           title={t.recordPayment}
-          message={t.paymentPrompt(payment.from, formatHKD(payment.amountHKD), payment.to)}
+          message={parsed.ok ? t.paymentPrompt(payment.from, formatHKD(parsed.amountHKD), payment.to) : ""}
           confirmLabel={t.confirmPayment}
-          onConfirm={() => onRecordPayment(payment)}
-          onClose={() => setSelected(null)}
-        />
+          confirmDisabled={!parsed.ok}
+          onConfirm={() => { if (parsed.ok) onRecordPayment(payment, parsed.amountHKD); }}
+          onClose={closePayment}
+        >
+          <label className="mt-3 w-full text-left text-sm">
+            {t.repaymentAmount}
+            <input
+              inputMode="decimal"
+              value={amount}
+              onChange={e => setAmount(e.target.value)}
+              aria-invalid={!parsed.ok}
+              aria-describedby="repayment-hint"
+              className="mt-1 min-h-11 w-full rounded-lg border border-white/15 bg-elevated-ink px-3 font-mono text-base focus:border-route-cyan"
+            />
+          </label>
+          <p id="repayment-hint" aria-live="polite" className={`mt-2 text-sm ${parsed.ok ? "text-mist-blue" : "text-signal-amber"}`}>
+            {parsed.ok ? t.repaymentHint : parsed.error === "over"
+              ? t.repaymentOver(formatHKD(repaymentLimit(payment.amountHKD))) : t.repaymentInvalid}
+          </p>
+        </ConfirmModal>
       )}
       {expanded && (
         <div id={panelId} className="px-4 pb-4">
@@ -133,7 +155,7 @@ export function SettlementSection({
                     <button
                       aria-label={t.recordPaymentLabel(s.from, formatHKD(s.amountHKD), s.to)}
                       disabled={disabled}
-                      onClick={() => setSelected(s)}
+                      onClick={() => { setAmount(repaymentLimit(s.amountHKD).toFixed(2)); setSelected(s); }}
                       className="min-h-11 rounded-full bg-route-cyan/15 px-3 text-xs font-medium text-route-cyan hover:bg-route-cyan/25 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-route-cyan"
                     >
                       {t.recordPayment}

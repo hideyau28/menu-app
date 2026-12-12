@@ -1,3 +1,4 @@
+import { isSettledBalance } from "@/lib/settlement";
 import { formatHKD } from "@/lib/formatHKD";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
@@ -40,7 +41,7 @@ export function BalancesSection({ meId, byMember, members, balances, expanded, o
           {Object.entries(balances).map(([id, bal]) => {
             const member = members.find((m) => m.id === id);
             if (!member) return null;
-            const settled = Math.abs(bal) < 0.005;
+            const settled = isSettledBalance(bal);
             const memberIdx = members.findIndex(m => m.id === id);
 
             const { totalPaid, totalConsumed, paidPercent, consumedPercent } = byMember[id];

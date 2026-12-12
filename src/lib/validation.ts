@@ -1,3 +1,4 @@
+import { MAX_AMOUNT, parseMoneyInput } from "./amountInput";
 import { UserFacingError } from "./action-result";
 
 // 系統邊界輸入驗證 (Zod)
@@ -13,10 +14,7 @@ const UUID = z
     "ID 格式無效",
   );
 
-// Postgres `integer` (int4) 上限 = 2,147,483,647 cents ≈ 21,474,836 單位。
-// 為咗避免 `amount * 100` 溢出令 INSERT 出錯，喺邊界封一個安全上限。
-// （呢個係輸入驗證，唔影響任何 rounding / 計數邏輯。）
-export const MAX_AMOUNT = 20_000_000;
+export { MAX_AMOUNT };
 
 const positiveAmount = z
   .number()
@@ -29,11 +27,10 @@ const currencyCode = z
   .trim()
   .regex(/^[A-Za-z]{1,8}$/, "幣種代碼無效");
 
-// custom split 喺表單係以 string 形式儲存；只驗證可解析為非負數，唔做運算。
-const splitValue = z.string().refine((v) => {
-  const n = parseFloat(v);
-  return Number.isFinite(n) && n >= 0;
-}, "分擔金額無效");
+const splitValue = z.string().trim().refine(
+  value => parseMoneyInput(value).ok,
+  "分擔金額無效",
+);
 
 export const tripCodeSchema = z.string().trim().min(1, "請輸入旅程碼").max(16, "旅程碼無效");
 
@@ -66,7 +63,10 @@ const expenseFields = {
   participantIds: z.array(UUID).max(50),
   amountHKD: positiveAmount,
   originalCurrency: currencyCode.optional(),
-  originalAmount: positiveAmount.optional(),
+  originalAmount: positiveAmount.refine(
+    value => Math.abs(value * 100 - Math.round(value * 100)) <= 1e-6,
+    "金額最多兩個小數位",
+  ).optional(),
   customSplits: z.record(z.string(), splitValue).optional(),
 };
 

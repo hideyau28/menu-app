@@ -7,13 +7,15 @@ interface ConfirmModalProps {
   title?: string;
   confirmLabel?: string;
   message: string;
+  children?: React.ReactNode;
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
 
 const TITLE_ID = "confirm-modal-title";
 
-export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, onClose }: ConfirmModalProps) {
+export function ConfirmModal({ danger, title, confirmLabel, children, confirmDisabled, message, onConfirm, onClose }: ConfirmModalProps) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -33,7 +35,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
         const container = dialogRef.current;
         if (!container) return;
         const focusable = container.querySelectorAll<HTMLElement>(
-          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          'button:not(:disabled), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
         );
         if (focusable.length === 0) return;
         const first = focusable[0];
@@ -65,7 +67,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
     >
       <div
         ref={dialogRef}
-        className="bg-midnight-platform text-cloud-white border border-white/15 rounded-2xl w-full max-w-sm overflow-hidden"
+        className="bg-midnight-platform text-cloud-white border border-white/15 rounded-2xl w-full max-w-sm max-h-[90dvh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-5 flex flex-col items-center text-center">
@@ -76,6 +78,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
             {title ?? message}
           </h2>
           <div className="max-w-full text-sm text-mist-blue mt-2 break-words">{title ? message : t.irreversible}</div>
+          {children}
         </div>
         <div className="flex border-t border-white/15">
           <button
@@ -86,11 +89,12 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
             {t.cancel}
           </button>
           <button
+            disabled={confirmDisabled}
             onClick={() => {
               onConfirm();
               onClose();
             }}
-            className={`flex-1 py-3 font-bold active:bg-white/10 ${title && !danger ? "bg-route-cyan text-night-asphalt" : "text-red-400"}`}
+            className={`flex-1 py-3 font-bold disabled:opacity-50 active:bg-white/10 ${title && !danger ? "bg-route-cyan text-night-asphalt" : "text-red-400"}`}
           >
             {confirmLabel ?? t.deleteConfirm}
           </button>

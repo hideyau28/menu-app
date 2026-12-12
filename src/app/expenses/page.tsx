@@ -9,12 +9,15 @@ import { toast, Toaster } from 'sonner';
 import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check, Copy, Loader2, Pencil, Settings, ArrowRight } from 'lucide-react';
 import { useTranslation } from '@/contexts/LanguageContext';
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
+import { tripRateFor, selectRate } from "@/lib/tripRate";
+import { canReuseSplits, convertForeignSplits, displayForeignSplits } from "@/lib/foreignSplits";
 import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
 import { defaultCurrency, pickFillTarget, reconcileParticipants, resolveDefaultPayer } from "@/lib/expenseDefaults";
 import { IdentitySheet } from "./components/IdentitySheet";
 import { formatHKD } from "@/lib/formatHKD";
 import { isSettlementRecord, excludeSettlements, summarizeSpending } from "@/lib/settlement-records";
 import { computeBalances, computeSettlements } from '@/lib/settlement';
+import { normalizeSplits, parseMoneyInput } from '@/lib/amountInput';
 import { fillRemainder, splitDifferenceCents, splitTotalCents, toCents } from '@/lib/splits';
 import { logger } from '@/lib/logger';
 import { applyExpenseOptimistic, type TripData, type ExpenseItem } from "./types";
@@ -33,6 +36,7 @@ import { buildTripShareData, copyTextToClipboard } from "./shareUtils";
 import { TripLoader } from "./components/TripLoader";
 import { CreateTripScreen } from "./components/CreateTripScreen";
 import { BalancesSection } from "./components/BalancesSection";
+import { settlementSummary } from "./settlementSummary";
 import { SettlementSection, type Settlement } from "./components/SettlementSection";
 import { RecordsList } from "./components/RecordsList";
 import { TotalCard } from "./components/TotalCard";
@@ -110,6 +114,8 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [currency, setCurrency] = useState<string>('HKD');
   const [customCurrency, setCustomCurrency] = useState('');
+  const [sessionRates, setSessionRates] = useState<Record<string, string>>({});
+  const [storedSplits, setStoredSplits] = useState<Record<string, string> | null>(null);
   const [exchangeRates, setExchangeRates] = useState<Record<string, string>>({});
   const [splitMode, setSplitMode] = useState<'equal' | 'custom'>('equal');
   const [customSplits, setCustomSplits] = useState<Record<string, string>>({});
@@ -124,7 +130,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   const [joinCode, setJoinCode] = useState("");
   const [recentTrips, setRecentTrips] = useState<Array<{ code: string; name: string; date: string }>>([]);
   const [fetchingRate, setFetchingRate] = useState(false);
-  const amountRef = useRef<HTMLInputElement>(null);
+  const formHeading = useRef<HTMLHeadingElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
   // Accordion States
@@ -463,19 +469,59 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     return currency;
   };
 
-  const activeEditRate = editRate?.originalCurrency === getFinalCurrency() ? editRate : null;
+  const currentCurrency = getFinalCurrency();
+  const activeEditRate = editRate?.originalCurrency === currentCurrency ? editRate : null;
+  const tripRate = useMemo(() => currentCurrency === "HKD" ? null :
+    tripRateFor(data?.expenses ?? [], currentCurrency), [data, currentCurrency]);
+  const sessionRate = sessionRates[currentCurrency];
+  const rateInput = selectRate(sessionRate, tripRate, exchangeRates[currentCurrency]);
+  const effectiveRate = activeEditRate?.rate ?? Number(rateInput);
+  const foreign = currentCurrency !== "HKD";
+  const parsedAmount = parseMoneyInput(amount);
+  const amountValue = parsedAmount.ok ? parsedAmount.value : 0;
+  const reuseStored = activeEditRate && canReuseSplits(
+    storedSplits, participantIds, amountValue, activeEditRate.originalAmount, customSplits,
+  );
+  const splitFormat = (value: number) => foreign
+    ? `${currentCurrency} ${value.toFixed(2)}` : formatHKD(value);
 
   // 輔助函數：計算 HKD 金額
   const calculateHKD = () => {
-    if (!amount) return 0;
+    if (!amountValue) return 0;
     const finalCurrency = getFinalCurrency();
 
     return resolveEditedAmountHKD({
       editRate,
       newCurrency: finalCurrency,
-      newAmount: parseFloat(amount),
-      currentRate: parseFloat(exchangeRates[finalCurrency] || '0'),
+      newAmount: amountValue,
+      currentRate: effectiveRate,
     });
+  };
+
+  const prepareSplits = (amountValue: number, amountHKD: number) => {
+    if (splitMode !== "custom") return undefined;
+    const reuse = reuseStored && storedSplits;
+    const input = reuse || customSplits;
+    if (participantIds.some(id => Number(input[id]) < 0)) {
+      showToast(t.errSplitNegative, "error");
+      return null;
+    }
+    const result = normalizeSplits(participantIds, input);
+    if (!result.ok) {
+      showToast(result.reason === "precision" ? t.splitPrecision :
+        result.reason === "max" ? t.amountMax : t.errSplitEmpty, "error");
+      return null;
+    }
+    if (reuse) return result.splits;
+    const diff = splitDifferenceCents(amountValue, result.splits);
+    if (diff !== 0) {
+      showToast(t.errSplitMismatch(splitFormat(Math.abs(diff) / 100)), "error");
+      return null;
+    }
+    if (!foreign) return result.splits;
+    const converted = convertForeignSplits(participantIds, result.splits, amountValue, effectiveRate, amountHKD);
+    if (!converted) showToast(t.foreignSplitError, "error");
+    return converted;
   };
 
   // 4. 新增支出 (Add Expense)
@@ -488,56 +534,26 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     }
 
     const finalCurrency = getFinalCurrency();
-    const amountValue = parseFloat(amount);
-
-    // Fix #3: Validate NaN and non-positive amounts
-    if (isNaN(amountValue) || amountValue <= 0) {
-      showToast(t.errInvalidAmount, "error");
+    if (!parsedAmount.ok || amountValue <= 0) {
+      showToast(!parsedAmount.ok && parsedAmount.reason === "precision" ? t.amountPrecision :
+        !parsedAmount.ok && parsedAmount.reason === "max" ? t.amountMax : t.errInvalidAmount, "error");
       return;
     }
 
-    // Validate exchange rate for non-HKD currencies
-    if (finalCurrency !== 'HKD') {
-      const rate = parseFloat(exchangeRates[finalCurrency] || '0');
-      if (!rate || rate === 0) {
-        showToast(t.errEnterRate(finalCurrency), "error");
-        return;
-      }
+    if (foreign && (!Number.isFinite(effectiveRate) || effectiveRate <= 0)) {
+      showToast(t.errEnterRate(finalCurrency), "error");
+      return;
     }
 
-    const amountHKD = finalCurrency === 'HKD'
-      ? amountValue
-      : amountValue * parseFloat(exchangeRates[finalCurrency] || '0');
-
-    // Validate custom splits
-    if (splitMode === 'custom') {
-      // Reject negative amounts
-      const hasNegative = participantIds.some(pid => parseFloat(customSplits[pid] || '0') < 0);
-      if (hasNegative) {
-        showToast(t.errSplitNegative, "error");
-        return;
-      }
-
-      const diffCents = splitDifferenceCents(amountHKD, customSplits);
-      if (diffCents !== 0) {
-        showToast(t.errSplitMismatch(formatHKD(Math.abs(diffCents) / 100)), "error");
-        return;
-      }
-
-      // Check all participants have amounts
-      const hasEmptySplits = participantIds.some(pid => !customSplits[pid] || parseFloat(customSplits[pid]) === 0);
-      if (hasEmptySplits) {
-        showToast(t.errSplitEmpty, "error");
-        return;
-      }
-    }
+    const amountHKD = calculateHKD();
+    const splitsHKD = prepareSplits(amountValue, amountHKD);
+    if (splitsHKD === null) return;
 
     // Optimistic 暫存記錄：用表單現有值組成顯示用 shape（唔做新嘅金額運算）
     const payerName = data.members.find((m) => m.id === payerId)?.name ?? "";
-    const optimisticParticipants =
-      splitMode === 'custom'
-        ? participantIds.map((id) => ({ id, customAmount: parseFloat(customSplits[id]) }))
-        : participantIds;
+    const optimisticParticipants = splitsHKD
+      ? participantIds.map((id) => ({ id, customAmount: parseFloat(splitsHKD[id]) }))
+      : participantIds;
     const tempExpense: ExpenseItem = {
       id: `temp-${Date.now()}`,
       title: findCategory(category)?.label ?? "其他",
@@ -568,7 +584,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           amountHKD,
           originalCurrency: finalCurrency,
           originalAmount: amountValue,
-          customSplits: splitMode === 'custom' ? customSplits : undefined,
+          customSplits: splitsHKD,
         }));
 
         // #2: Auto-expand the date of the newly added expense
@@ -596,9 +612,8 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     });
   };
 
-  const handleRecordPayment = (s: Settlement) => {
+  const handleRecordPayment = (s: Settlement, amountHKD: number) => {
     if (!data || inFlight.current || paymentNeedsRefresh) return;
-    const amountHKD = s.amountHKD;
     const payment = {
       title: SETTLEMENT_CATEGORY.label,
       category: SETTLEMENT_CATEGORY.id,
@@ -673,7 +688,9 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   const handleEdit = (expense: NonNullable<typeof data>['expenses'][0]) => {
     if (!data) return;
     setEditingExpenseId(expense.id);
-    setEditRate(getEditRate(expense));
+    const recordRate = getEditRate(expense);
+    setEditRate(recordRate);
+    setStoredSplits(null);
     // Clear any active category filter so user sees the edited record after save
     setCategoryFilter(null);
 
@@ -719,7 +736,8 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           splits[p.id] = p.customAmount.toString();
         }
       });
-      setCustomSplits(splits);
+      if (recordRate) setStoredSplits(splits);
+      setCustomSplits(recordRate ? displayForeignSplits(splits, recordRate.rate) : splits);
     } else {
       setSplitMode('equal');
       setCustomSplits({});
@@ -728,13 +746,14 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     // 滾動到表單頂部
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     formRef.current?.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
-    amountRef.current?.focus({ preventScroll: true });
+    formHeading.current?.focus({ preventScroll: true });
     showToast(t.editMode);
   };
 
   // 7. Reset after a successful edit or an explicit cancellation.
   const resetEditForm = () => {
     setEditingExpenseId(null);
+    setStoredSplits(null);
     setEditRate(null);
     setDate(todayLocalISODate());
     setCategory("dining");
@@ -766,51 +785,26 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     }
 
     const finalCurrency = getFinalCurrency();
-    const amountValue = parseFloat(amount);
-
-    // Fix #3: Validate NaN and non-positive amounts
-    if (isNaN(amountValue) || amountValue <= 0) {
-      showToast(t.errInvalidAmount, "error");
+    if (!parsedAmount.ok || amountValue <= 0) {
+      showToast(!parsedAmount.ok && parsedAmount.reason === "precision" ? t.amountPrecision :
+        !parsedAmount.ok && parsedAmount.reason === "max" ? t.amountMax : t.errInvalidAmount, "error");
       return;
     }
 
-    // Validate exchange rate for non-HKD currencies
-    if (finalCurrency !== 'HKD' && !activeEditRate && !parseFloat(exchangeRates[finalCurrency] || '0')) {
+    if (foreign && (!Number.isFinite(effectiveRate) || effectiveRate <= 0)) {
       showToast(t.errEnterRate(finalCurrency), "error");
       return;
     }
 
     const amountHKD = calculateHKD();
-
-    // 驗證自訂分擔
-    if (splitMode === 'custom') {
-      const hasNegative = participantIds.some(pid => parseFloat(customSplits[pid] || '0') < 0);
-      if (hasNegative) {
-        showToast(t.errSplitNegative, "error");
-        return;
-      }
-
-      const diffCents = splitDifferenceCents(amountHKD, customSplits);
-      if (diffCents !== 0) {
-        showToast(t.errSplitMismatch(formatHKD(Math.abs(diffCents) / 100)), "error");
-        return;
-      }
-
-      const hasEmptySplits = participantIds.some(pid =>
-        !customSplits[pid] || parseFloat(customSplits[pid]) === 0
-      );
-      if (hasEmptySplits) {
-        showToast(t.errSplitEmpty, "error");
-        return;
-      }
-    }
+    const splitsHKD = prepareSplits(amountValue, amountHKD);
+    if (splitsHKD === null) return;
 
     // Optimistic 更新記錄：用表單現有值組成顯示用 shape（唔做新嘅金額運算）
     const payerName = data.members.find((m) => m.id === payerId)?.name ?? "";
-    const optimisticParticipants =
-      splitMode === 'custom'
-        ? participantIds.map((id) => ({ id, customAmount: parseFloat(customSplits[id]) }))
-        : participantIds;
+    const optimisticParticipants = splitsHKD
+      ? participantIds.map((id) => ({ id, customAmount: parseFloat(splitsHKD[id]) }))
+      : participantIds;
     const updatedExpense: ExpenseItem = {
       id: editingExpenseId,
       title: findCategory(category)?.label ?? "其他",
@@ -842,7 +836,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           amountHKD,
           originalCurrency: finalCurrency,
           originalAmount: amountValue,
-          customSplits: splitMode === 'custom' ? customSplits : undefined,
+          customSplits: splitsHKD,
         }));
 
         resetEditForm();
@@ -1015,14 +1009,16 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     setCustomCurrency(predefined ? "" : saved);
   };
 
-  const storeRate = (key: string, value: string) => {
+  const storeRate = (key: string, value: string, explicit = true) => {
+    if (explicit) setSessionRates(prev => ({ ...prev, [key]: value }));
+    if (!value) return;
     const timestamp = Date.now();
     setExchangeRates(prev => ({ ...prev, [key]: value }));
     setUpdatedAt(prev => ({ ...prev, [key]: timestamp }));
   };
 
   // #10: Auto-fetch exchange rate
-  const fetchExchangeRate = async (currencyCode: string) => {
+  const fetchExchangeRate = async (currencyCode: string, explicit = true) => {
     if (!currencyCode || currencyCode === 'HKD' || currencyCode === 'OTHER') return;
     if (pendingRates.current.has(currencyCode)) return;
     const request = Symbol();
@@ -1034,8 +1030,8 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
       const data = await res.json();
       const rate = data.rates?.HKD;
       if (pendingRates.current.get(currencyCode) !== request) return;
-      if (rate) {
-        storeRate(currencyCode, rate.toString());
+      if (Number.isFinite(rate) && rate > 0) {
+        storeRate(currencyCode, rate.toString(), explicit);
         showToast(t.rateLoaded(currencyCode));
       } else {
         showToast(t.rateFailed, "error");
@@ -1049,8 +1045,17 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   };
 
   const requestMissingRate = (key: string) => {
-    if (!editingExpenseId && /^[A-Z]{3}$/.test(key) && key !== "HKD" && !exchangeRates[key]) {
-      void fetchExchangeRate(key);
+    // A cleared field is a draft, not a rate to apply when selecting this currency again.
+    if (sessionRates[key] === "") {
+      setSessionRates(prev => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    }
+    if (editRate?.originalCurrency !== key && /^[A-Z]{3}$/.test(key) && key !== "HKD" &&
+        !sessionRates[key] && !tripRateFor(data?.expenses ?? [], key) && !exchangeRates[key]) {
+      void fetchExchangeRate(key, false);
     }
   };
 
@@ -1191,9 +1196,11 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     }
   };
 
-  const mySettlement = settlements.find(s => s.fromId === meId || s.toId === meId);
-  const currentCurrency = getFinalCurrency();
+  const mySummary = settlementSummary(settlements, meId, t);
   const rateDate = new Date(updatedAt[currentCurrency]);
+  const rateHint = activeEditRate ? t.recordedRate(activeEditRate.originalCurrency, activeEditRate.rate.toFixed(4))
+    : sessionRate === undefined && tripRate ? t.tripRate(formatDate(tripRate.date))
+    : rateInput && Number.isFinite(rateDate.getTime()) ? t.rateUpdated(rateDate) : "";
   const addLabel = currentCurrency === "HKD" || currentCurrency === "OTHER"
     ? t.logExpense : `${t.logExpense} · ${currentCurrency}`;
   const dateLabel = date === todayISO ? t.today : formatDate(date);
@@ -1249,7 +1256,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
       )}
       <div inert={settingsOpen} className="mx-auto max-w-md lg:max-w-5xl lg:grid lg:grid-cols-[1fr_420px] lg:items-start lg:gap-x-6">
           {/* Header — destination board */}
-          <div className="mb-3 min-w-0 pt-2 lg:pt-0 lg:col-start-1 lg:row-start-1 lg:mb-5">
+          <div className="mb-2 min-w-0 pt-2 lg:pt-0 lg:col-start-1 lg:row-start-1 lg:mb-5">
             {/* Top strip: 產品/航線識別 + 改名 + 語言切換 */}
             <div className="flex items-center justify-between gap-2 lg:mb-2">
               <h1 className="min-w-0 flex-1 truncate text-xl font-extrabold lg:hidden" title={data.name}>{data.name}</h1>
@@ -1364,12 +1371,29 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
             <p className="mt-2 hidden text-xs text-mist-blue lg:block">
               🔓 {t.shareWarning}
             </p>
-            {mySettlement && (
-              <p className="mt-1 break-words text-sm font-medium text-route-cyan">
-                {mySettlement.fromId === meId
-                  ? t.iOwe(formatHKD(mySettlement.amount), mySettlement.to)
-                  : t.owedToMe(mySettlement.from, formatHKD(mySettlement.amount))}
-              </p>
+            {mySummary.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={settlementsExpanded}
+                aria-controls="settlement-section-panel"
+                className="flex min-h-11 w-full items-center justify-between gap-2 text-left text-sm font-medium text-route-cyan"
+                onClick={() => {
+                  setSettlementsExpanded(true);
+                  requestAnimationFrame(() => {
+                    const toggle = document.getElementById("settlement-toggle");
+                    toggle?.focus({ preventScroll: true });
+                    toggle?.scrollIntoView({
+                      block: "start",
+                      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+                    });
+                  });
+                }}
+              >
+                <span className="min-w-0 break-words">
+                  {mySummary.map(line => <span className="block" key={line}>{line}</span>)}
+                </span>
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0" />
+              </button>
             )}
             {rotated && (
               <button className="mt-2 min-h-11 w-full rounded-xl bg-route-cyan font-bold text-night-asphalt"
@@ -1396,7 +1420,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
           {/* 右欄：Quick Add 車票／月台捕捉台（桌面 sticky） */}
           <div className="lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:sticky lg:top-4">
           {/* Add Expense Form — ticket-cut transit deck */}
-          <div ref={formRef} className={`relative mb-8 flex flex-col gap-3 overflow-hidden rounded-tl-[28px] rounded-br-[28px] rounded-tr-lg rounded-bl-lg border p-4 transition-all duration-500 lg:gap-4 lg:p-5 ${
+          <div ref={formRef} className={`relative mb-8 flex flex-col gap-1.5 overflow-hidden rounded-tl-[28px] rounded-br-[28px] rounded-tr-lg rounded-bl-lg border px-4 py-3 transition-all duration-500 lg:gap-4 lg:p-5 ${
             editingExpenseId
               ? `border-signal-amber/50 bg-midnight-platform ${editFlash ? 'ring-4 ring-signal-amber/60' : 'ring-1 ring-signal-amber/30'}`
               : 'border-white/10 bg-midnight-platform'
@@ -1412,7 +1436,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
              )}
              {/* Quick Add heading — 月台資訊 */}
              <div className="flex items-end justify-between gap-2">
-               <h2 className="shrink-0 text-lg font-bold text-route-cyan">{t.nextStop}</h2>
+               <h2 ref={formHeading} tabIndex={-1} className="shrink-0 text-lg font-bold text-route-cyan">{t.nextStop}</h2>
                <p className="pb-0.5 text-right text-xs text-mist-blue">{dateChip} · {splitLabel}</p>
              </div>
              {/* 類別 = 路線站點（橫向排列，可捲動；44px targets） */}
@@ -1483,7 +1507,6 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                  <input
                    type="number"
                    step="0.01"
-                   ref={amountRef}
                    inputMode="decimal"
                    autoComplete="off"
                    placeholder={`${t.amountPh} (${getFinalCurrency() === 'OTHER' ? t.otherCurrency : getFinalCurrency()})`}
@@ -1511,31 +1534,27 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
              {/* Exchange Rate + HKD preview — amber 匯率注意訊號 */}
              {((currency !== 'HKD' && currency !== 'OTHER') ||
                (currency === 'OTHER' && customCurrency.trim())) && (
-               <div className="space-y-1 rounded-xl border border-signal-amber/30 bg-signal-amber/[0.06] p-2">
-                 {activeEditRate && (
-                   <p className="text-xs text-signal-amber">
-                     {t.recordedRate(activeEditRate.originalCurrency, activeEditRate.rate.toFixed(4))}
-                   </p>
-                 )}
+               <div className="rounded-xl bg-signal-amber/[0.06] px-2 py-1 ring-1 ring-inset ring-signal-amber/30">
                  <div className={activeEditRate ? "hidden" : "flex items-center gap-2"}>
                    <span className="whitespace-nowrap rounded-md bg-signal-amber/15 px-2 py-1 font-mono text-xs font-bold text-signal-amber">
-                     {t.rateLabel(currentCurrency)}
+                     {t.ratePrefix(currentCurrency)}
                    </span>
                    <input
                      type="number"
                      step="0.000001"
                      inputMode="decimal"
                      placeholder="0.000000"
-                     value={exchangeRates[getFinalCurrency()] || ''}
+                     value={rateInput}
                      onChange={(e) => {
                        const code = getFinalCurrency();
                        pendingRates.current.delete(code);
                        setFetchingRate(pendingRates.current.size > 0);
                        storeRate(code, e.target.value);
                      }}
-                     className="min-h-11 min-w-11 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-base text-cloud-white focus:border-signal-amber focus:outline-none"
+                     className="h-11 min-w-11 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-base text-cloud-white focus:border-signal-amber focus:outline-none"
                      aria-label={t.rateLabel(getFinalCurrency())}
                    />
+                   <span className="font-mono text-xs text-signal-amber">{t.rateUnit}</span>
                    <button
                      onClick={() => fetchExchangeRate(getFinalCurrency())}
                      disabled={fetchingRate}
@@ -1546,26 +1565,26 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                      {fetchingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCw className="w-4 h-4" />}
                    </button>
                  </div>
-                 {!activeEditRate && exchangeRates[currentCurrency] && Number.isFinite(rateDate.getTime()) && (
-                   <p className="text-xs text-mist-blue">{t.rateUpdated(rateDate)}</p>
-                 )}
-                 {amount && calculateHKD() > 0 && (
-                   <div className="pr-1 text-right font-mono text-xs text-signal-amber">
-                     ≈ {formatHKD(calculateHKD())}
-                   </div>
-                 )}
+                 <p className="flex flex-wrap items-center gap-x-1 text-xs text-mist-blue empty:hidden">
+                   {rateHint && <span>{rateHint}</span>}
+                   {amount && calculateHKD() > 0 && (
+                     <span className="shrink-0 text-signal-amber">
+                       {rateHint && "· "}≈ {formatHKD(calculateHKD())}
+                     </span>
+                   )}
+                 </p>
                </div>
              )}
 
              {/* 付款人 (default view) — 亮起現時站點 */}
              <div className="space-y-1.5">
                   <span className="block text-xs text-mist-blue">{t.whoPaid}</span>
-                  <div className="flex flex-wrap gap-3 px-1 py-1.5 lg:py-3">
+                  <div className="flex flex-wrap gap-2 px-1 py-1 lg:gap-3 lg:py-3">
                     {data.members.map((m, idx) => (
                       <div key={m.id} className="w-12 text-center">
                         <button
                           onClick={() => setPayerId(m.id)}
-                          className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
+                          className={`relative mx-auto flex size-11 lg:size-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
                             payerId === m.id
                               ? 'scale-110 border-route-cyan shadow-[0_0_14px_rgba(94,235,255,0.6)]'
                               : 'border-white/15 hover:scale-105'
@@ -1582,7 +1601,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                             </div>
                           )}
                         </button>
-                        <div className="mt-2 truncate text-xs" title={m.name}>{m.name}</div>
+                        <div className="mt-1 truncate text-xs" title={m.name}>{m.name}</div>
                       </div>
                     ))}
                   </div>
@@ -1590,11 +1609,11 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 
              {(() => {
                const missing: string[] = [];
-               if (!amount || parseFloat(amount) <= 0) missing.push(t.amount);
+               if (!amountValue) missing.push(t.amount);
                if (!payerId) missing.push(t.payer);
                if (participantIds.length === 0) missing.push(t.participant);
                const finalCur = getFinalCurrency();
-               if (finalCur !== 'HKD' && !activeEditRate && !parseFloat(exchangeRates[finalCur] || '0')) missing.push(t.exchangeRate);
+               if (finalCur !== 'HKD' && !(effectiveRate > 0)) missing.push(t.exchangeRate);
                return missing.length > 0 ? (
                  <div className="text-center text-xs text-mist-blue">
                    {t.missingFields} · <span className="font-medium text-signal-amber">{missing.join(language === 'zh' ? '、' : ', ')}</span>
@@ -1775,7 +1794,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                 {/* Custom Split Inputs */}
                 {splitMode === 'custom' && participantIds.length > 0 && (
                   <div className="space-y-2 rounded-xl border border-white/10 bg-midnight-platform p-3">
-                    <div className="mb-2 text-xs text-mist-blue">{t.splitHeading}</div>
+                    <div className="mb-2 text-xs text-mist-blue">{t.splitHeading(currentCurrency)}</div>
                     {participantIds.map(pid => {
                       const member = data.members.find(m => m.id === pid);
                       if (!member) return null;
@@ -1787,10 +1806,11 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                             type="number"
                             step="0.01"
                             inputMode="decimal"
-                            placeholder="0.00"
-                            aria-label={t.splitInput(member.name)}
+                            placeholder={foreign ? "0" : "0.00"}
+                            aria-label={`${t.splitInput(member.name)} (${currentCurrency})`}
                             value={customSplits[pid] || ''}
                             onChange={(e) => {
+                              setStoredSplits(null);
                               setCustomSplits(prev => ({
                                 ...prev,
                                 [pid]: e.target.value,
@@ -1804,12 +1824,20 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 
                     {/* Validation Display */}
                     {(() => {
-                      const total = calculateHKD();
+                      const total = amountValue;
                       if (!(total > 0)) return null;
 
+                      for (const id of participantIds) {
+                        if (!customSplits[id]?.trim()) continue;
+                        const share = parseMoneyInput(customSplits[id]);
+                        if (!share.ok) return <p role="alert" className="text-xs text-signal-amber">
+                          {share.reason === "precision" ? t.splitPrecision :
+                            share.reason === "max" ? t.amountMax : t.errInvalidAmount}
+                        </p>;
+                      }
                       const allocated = splitTotalCents(customSplits);
                       const diffCents = splitDifferenceCents(total, customSplits);
-                      const difference = formatHKD(Math.abs(diffCents) / 100);
+                      const difference = splitFormat(Math.abs(diffCents) / 100);
                       const targetId = pickFillTarget(participantIds, customSplits);
                       if (!targetId) return null;
                       const blankCount = participantIds.filter(id => !customSplits[id]?.trim()).length;
@@ -1818,8 +1846,9 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 
                       return (
                         <div className="mt-2 space-y-2 text-xs">
+                          {reuseStored && diffCents !== 0 && <p className="text-signal-amber">{t.storedSplitHint}</p>}
                           <div aria-live="polite" className={`font-mono ${!blankCount && diffCents === 0 ? 'text-route-cyan' : 'text-route-magenta'}`}>
-                            {t.splitAllocated(formatHKD(allocated / 100), formatHKD(toCents(total) / 100))}{' '}
+                            {t.splitAllocated(splitFormat(allocated / 100), splitFormat(toCents(total) / 100))}{' '}
                             {blankCount ? t.splitUnfilled(blankCount) : diffCents === 0 ? t.splitBalanced : diffCents > 0 ? t.splitShort(difference) : t.splitOver(difference)}
                           </div>
                           {diffCents !== 0 && target && (
@@ -1827,7 +1856,10 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                               <button
                                 type="button"
                                 disabled={!canFill}
-                                onClick={() => setCustomSplits(prev => fillRemainder(total, prev, targetId) ?? prev)}
+                                onClick={() => {
+                                  setStoredSplits(null);
+                                  setCustomSplits(prev => fillRemainder(total, prev, targetId) ?? prev);
+                                }}
                                 className="min-h-11 min-w-11 break-all rounded-lg border border-route-cyan/40 px-3 py-2 text-route-cyan disabled:opacity-50"
                               >
                                 {t.splitFill(target.name)}
@@ -1958,7 +1990,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
               href="https://www.instagram.com/midlife_ai_hk"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-xs text-mist-blue transition-colors hover:text-cloud-white"
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs text-mist-blue transition-colors hover:text-cloud-white"
             >
               <span>{t.madeBy}</span>
               <span className="font-medium">@midlife_ai_hk</span>

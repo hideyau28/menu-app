@@ -1,3 +1,9 @@
+export const SETTLED_TOLERANCE = 0.01;
+
+export function isSettledBalance(balance: number) {
+  return Math.abs(balance) <= SETTLED_TOLERANCE;
+}
+
 type ExpenseLike = {
   payerId: string;
   amountHKD: number;
@@ -48,10 +54,10 @@ export function computeSettlements(
     const member = members.find((m) => m.id === id);
     if (!member) return;
 
-    if (balance < -0.01) {
+    if (balance < -SETTLED_TOLERANCE) {
       // 欠錢者 (negative balance)
       debtors.push({ id, name: member.name, amount: Math.abs(balance) });
-    } else if (balance > 0.01) {
+    } else if (balance > SETTLED_TOLERANCE) {
       // 借錢者 (positive balance)
       creditors.push({ id, name: member.name, amount: balance });
     }

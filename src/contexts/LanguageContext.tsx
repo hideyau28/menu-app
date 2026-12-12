@@ -1,7 +1,9 @@
 "use client";
 
+import { MAX_AMOUNT } from "@/lib/amountInput";
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 
+const amountLimit = MAX_AMOUNT.toLocaleString("en-US");
 const STORAGE_KEY = 'tripUtility_language';
 
 type Language = 'zh' | 'en';
@@ -89,7 +91,17 @@ interface Translations {
   recordPaymentLabel: (from: string, amount: string, to: string) => string;
   deletePaymentPrompt: (payer: string, participant: string, amount: string) => string;
   splitInput: (name: string) => string;
-  splitHeading: string;
+  splitHeading: (currency: string) => string;
+  tripRate: (date: string) => string;
+  amountPrecision: string;
+  splitPrecision: string;
+  amountMax: string;
+  foreignSplitError: string;
+  storedSplitHint: string;
+  repaymentAmount: string;
+  repaymentHint: string;
+  repaymentInvalid: string;
+  repaymentOver: (max: string) => string;
   splitEveryone: string;
   splitCount: (count: number) => string;
   today: string;
@@ -101,6 +113,10 @@ interface Translations {
   identity: (name?: string) => string;
   youSuffix: string;
   iOwe: (amount: string, name: string) => string;
+  rateUnit: string;
+  ratePrefix: (code: string) => string;
+  iOweMany: (count: number, amount: string) => string;
+  owedToMeMany: (count: number, amount: string) => string;
   owedToMe: (name: string, amount: string) => string;
   joinedSplit: (name: string) => string;
   splitUnfilled: (count: number) => string;
@@ -342,7 +358,17 @@ export const translations: Record<Language, Translations> = {
     recordPaymentLabel: (from, amount, to) => `記錄 ${from} 還 ${amount} 俾 ${to}`,
     deletePaymentPrompt: (payer, participant, amount) => `刪除 ${payer} 還俾 ${participant} 嘅 ${amount}？大家嘅結餘會跟住更新。`,
     splitInput: (name) => `${name} 嘅分帳金額`,
-    splitHeading: '輸入各人分帳金額（HKD）',
+    splitHeading: currency => `輸入各人分帳金額（${currency}）`,
+    tripRate: date => `跟返團友上一筆（${date}）`,
+    amountPrecision: '金額最多兩個小數位',
+    splitPrecision: '每位最多兩個小數位',
+    amountMax: `金額唔可以超過 ${amountLimit}`,
+    foreignSplitError: `每份換算後要介乎 HK$0.01 同 HK$${amountLimit} 之間。`,
+    storedSplitHint: '外幣顯示有四捨五入，唔改分帳就會保留原本嘅港幣金額。',
+    repaymentAmount: '今次還幾多？',
+    repaymentHint: '可以先還一部分',
+    repaymentInvalid: '請輸入大過 0 嘅金額，最多兩位小數',
+    repaymentOver: max => `今次最多可以還 ${max}`,
     splitEveryone: '全部人平均分',
     splitCount: (count) => `${count} 人平均分`,
     today: '今日',
@@ -353,6 +379,10 @@ export const translations: Record<Language, Translations> = {
     chooseLater: '遲啲先揀',
     identity: name => name ? `我係：${name} · 轉` : '我係邊個 · 揀',
     youSuffix: '（你）',
+    rateUnit: "HKD",
+    ratePrefix: code => `1 ${code} =`,
+    iOweMany: (count, amount) => `你要還錢俾 ${count} 位，合共 ${amount}`,
+    owedToMeMany: (count, amount) => `${count} 位要還錢俾你，合共 ${amount}`,
     iOwe: (amount, name) => `你要還 ${amount} 俾${name}`,
     owedToMe: (name, amount) => `${name}要還 ${amount} 俾你`,
     joinedSplit: name => `${name} 已加入，今筆要計埋佢就喺「調整分帳」揀。`,
@@ -453,7 +483,7 @@ export const translations: Record<Language, Translations> = {
     paymentRefreshFailed: '已記低還款，但畫面未更新。',
     allSettled: '全部找清晒',
     pendingPayments: count => `仲有 ${count} 筆未還`,
-    paymentPrompt: (from, amount, to) => `確認 ${from} 已經還咗 ${amount} 俾 ${to}？記錄會加入帳目，全部人都睇到。`,
+    paymentPrompt: (from, amount, to) => `${from} 還咗 ${amount} 俾 ${to}？`,
     recordList: '使費記錄',
 
     // Buttons & Actions
@@ -604,7 +634,17 @@ export const translations: Record<Language, Translations> = {
     recordPaymentLabel: (from, amount, to) => `Record ${from} repaying ${amount} to ${to}`,
     deletePaymentPrompt: (payer, participant, amount) => `Delete ${payer}’s repayment of ${amount} to ${participant}? Everyone’s balance will be updated.`,
     splitInput: (name) => `Share for ${name}`,
-    splitHeading: 'Enter each person’s share (HKD)',
+    splitHeading: currency => `Enter each person’s share (${currency})`,
+    tripRate: date => `Last trip rate (${date})`,
+    amountPrecision: 'Use at most two decimal places for the amount.',
+    splitPrecision: 'Use at most two decimal places per person.',
+    amountMax: `The amount cannot exceed ${amountLimit}.`,
+    foreignSplitError: `Each converted share must be between HK$0.01 and HK$${amountLimit}.`,
+    storedSplitHint: 'Displayed shares are rounded. Leave them unchanged to keep the original HKD amounts.',
+    repaymentAmount: 'How much was repaid?',
+    repaymentHint: 'You can record a partial repayment.',
+    repaymentInvalid: 'Enter a positive amount with up to two decimal places.',
+    repaymentOver: max => `You can’t repay more than ${max}.`,
     splitEveryone: 'Split equally among everyone',
     splitCount: (count) => `Split equally · ${count} ${count === 1 ? "person" : "people"}`,
     today: 'Today',
@@ -615,6 +655,10 @@ export const translations: Record<Language, Translations> = {
     chooseLater: 'Choose later',
     identity: name => name ? `I’m ${name} · Change` : 'Choose who I am',
     youSuffix: ' (you)',
+    rateUnit: "HKD",
+    ratePrefix: code => `1 ${code} =`,
+    iOweMany: (count, amount) => `You owe ${count} people ${amount} in total`,
+    owedToMeMany: (count, amount) => `${count} people owe you ${amount} in total`,
     iOwe: (amount, name) => `You owe ${name} ${amount}`,
     owedToMe: (name, amount) => `${name} owes you ${amount}`,
     joinedSplit: name => `${name} joined. Select them in “Split options” to include them in this expense.`,
@@ -715,7 +759,7 @@ export const translations: Record<Language, Translations> = {
     paymentRefreshFailed: 'Repayment saved, but the ledger hasn’t refreshed.',
     allSettled: 'All settled',
     pendingPayments: count => `${count} payment${count === 1 ? '' : 's'} pending`,
-    paymentPrompt: (from, amount, to) => `Confirm ${from} has paid ${amount} to ${to}? This adds a record everyone in the trip can see.`,
+    paymentPrompt: (from, amount, to) => `Did ${from} repay ${amount} to ${to}?`,
     recordList: 'Expense history',
 
     // Buttons & Actions
