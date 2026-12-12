@@ -1,8 +1,8 @@
 # Session Handoff — 2026-11-22
 
 ## Next
-- Production 跑 migration 003（`db/migrations/003_same_trip_members.sql`，本地試過；要用戶批准＋Vercel email 驗證碼攞 Neon 連線字串）
-- push 未 push 嘅 commit（2C 分帳到仙、2D 還款記錄、階段 3 加固、階段 4 旅程設定），之後喺 production 試：記錄還款、補差額、加／改／刪成員、換碼、刪旅程
+- 等 Fable UI/UX review 返嚟，同 Astra 嗰份整合，排 UI 第二批（弱網絡儲存狀態、iPhone 首屏重排、補齊英文）
+- push `b03a69e`（UI 第一批）同 `1e2b20b`（手機優先規則），之後喺 iPhone 實機試：記錄還款、補差額、加／改／刪成員、換碼、刪旅程
 - 用戶自己做：Vercel Firewall rate limit、Neon 用量警報、確認 `.env.example` git 歷史嗰行係 placeholder
 - 另開 task：收緊 `splitValue`（`parseFloat("60abc")` 照過、冇上限）
 - App Store、私隱政策頁、自訂網域：用戶 2026-12-12 話遲啲先，暫時唔做
