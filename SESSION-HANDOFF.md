@@ -1,9 +1,11 @@
 # Session Handoff — 2026-11-22
 
 ## Next
-- 本地 `npm run dev` 手動試自訂分帳 60/40 新增＋編輯，確認 ae5b90b 冇整壞正常流程
-- 用戶批准後 push ae5b90b（未 push）
+- Production 跑 migration 003（`db/migrations/003_same_trip_members.sql`，本地試過；要用戶批准＋Vercel email 驗證碼攞 Neon 連線字串）
+- push 未 push 嘅 commit（2C 分帳到仙、2D 還款記錄、階段 3 加固、階段 4 旅程設定），之後喺 production 試：記錄還款、補差額、加／改／刪成員、換碼、刪旅程
+- 用戶自己做：Vercel Firewall rate limit、Neon 用量警報、確認 `.env.example` git 歷史嗰行係 placeholder
 - 另開 task：收緊 `splitValue`（`parseFloat("60abc")` 照過、冇上限）
+- App Store、私隱政策頁、自訂網域：用戶 2026-12-12 話遲啲先，暫時唔做
 
 ## 目標
 Server 端驗證自訂分帳總和，擋住直接 call server action 存入對唔上數嘅資料。
