@@ -24,7 +24,7 @@ Next.js 16 App Router + Server Actions + Postgres (Neon), deployed on Vercel.
 
 ## 🔴 Schema
 
-- `db/schema.sql` is **incomplete**: `original_currency`, `original_amount_cents` (001) and `amount_cents` (002) only exist in migrations. Always read `db/migrations/` alongside it.
+- `db/schema.sql` is **incomplete**: `original_currency`, `original_amount_cents` (001), `amount_cents` (002) and the same-trip payer FK + participant trigger (003) only exist in migrations. Always read `db/migrations/` alongside it.
 - No migration runner. A new migration must also be added to `scripts/apply-schema.sh`, be idempotent (`IF NOT EXISTS`), and never edit old migrations.
 - Production schema changes and `migrate-from-zeabur.sh` require the user's explicit approval before running.
 - Frontend types are inferred from `getTripByCode`'s return value (`expenses/types.ts`); changing its SELECT changes the UI types.
