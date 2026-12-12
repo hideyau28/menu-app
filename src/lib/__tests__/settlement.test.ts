@@ -70,13 +70,12 @@ describe("settlement characterization", () => {
     ])).toEqual({ A: 60, B: -30, C: 0 });
   });
 
-  // characterization of existing bug H3; changed deliberately in a later commit
-  it("creates NaN for an unknown payer and still debits participants", () => {
+  it("skips the entire expense for an unknown payer", () => {
     const balances = computeBalances(members, [
       { payerId: "X", amountHKD: 90, participants: ids },
     ]);
-    expect(balances).toEqual({ A: -30, B: -30, C: -30, X: NaN });
-    expect(Number.isNaN(balances.X)).toBe(true);
+    expect(balances).toEqual({ A: 0, B: 0, C: 0 });
+    expect(balances).not.toHaveProperty("X");
     expect(computeSettlements(members, balances)).toEqual([]);
     expect(computeSettlements(members, { ...balances, X: 90 })).toEqual([]);
   });

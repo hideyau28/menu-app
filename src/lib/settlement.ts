@@ -12,6 +12,8 @@ export function computeBalances(
   members.forEach((m) => (bal[m.id] = 0));
 
   expenses.forEach((e) => {
+    if (bal[e.payerId] === undefined) return;
+
     // Payer adds full amount
     bal[e.payerId] += e.amountHKD;
 
