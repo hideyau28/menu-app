@@ -75,7 +75,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
           <h2 id={TITLE_ID} className="text-base font-semibold">
             {title ?? message}
           </h2>
-          <div className="max-w-full text-sm text-gray-300 mt-2 break-words">{title ? message : "呢個動作冇得復原"}</div>
+          <div className="max-w-full text-sm text-gray-300 mt-2 break-words">{title ? message : t.irreversible}</div>
         </div>
         <div className="flex border-t border-gray-700">
           <button
@@ -92,7 +92,7 @@ export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, 
             }}
             className={`flex-1 py-3 font-bold active:bg-gray-700/50 ${title && !danger ? "text-route-cyan" : "text-red-400"}`}
           >
-            {confirmLabel ?? "確定刪除"}
+            {confirmLabel ?? t.deleteConfirm}
           </button>
         </div>
       </div>

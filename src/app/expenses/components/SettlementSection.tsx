@@ -1,7 +1,8 @@
+import { formatHKD } from "@/lib/formatHKD";
 import { useState } from "react";
 import { ChevronDown, ArrowRight, ArrowLeftRight } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { getAvatarColor, getAvatarText } from "../constants";
+import { avatarStyle, getAvatarText } from "../constants";
 import { ConfirmModal } from "./ConfirmModal";
 import type { Member } from "../types";
 
@@ -42,7 +43,7 @@ export function SettlementSection({
         aria-controls={panelId}
         className="flex w-full min-h-11 items-center justify-between p-4 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-magenta focus-visible:ring-inset"
       >
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ArrowLeftRight className="h-4 w-4 text-route-magenta" aria-hidden="true" />
           <h3 className="font-bold text-cloud-white">{t.settlements}</h3>
           {statusText && (
@@ -65,7 +66,7 @@ export function SettlementSection({
       {payment && !disabled && (
         <ConfirmModal
           title={t.recordPayment}
-          message={t.paymentPrompt(payment.from, payment.amountHKD.toFixed(2), payment.to)}
+          message={t.paymentPrompt(payment.from, formatHKD(payment.amountHKD), payment.to)}
           confirmLabel={t.confirmPayment}
           onConfirm={() => onRecordPayment(payment)}
           onClose={() => setSelected(null)}
@@ -92,7 +93,7 @@ export function SettlementSection({
                   <div className="flex items-center gap-2">
                     <div
                       className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-cloud-white ring-2 ring-route-magenta/50"
-                      style={{ backgroundColor: getAvatarColor(fromIdx) }}
+                      style={avatarStyle(fromIdx)}
                     >
                       {getAvatarText(s.from)}
                     </div>
@@ -101,16 +102,17 @@ export function SettlementSection({
                     <span className="min-w-0 flex-1 truncate text-right text-sm font-medium text-route-cyan">{s.to}</span>
                     <div
                       className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-cloud-white ring-2 ring-route-cyan/50"
-                      style={{ backgroundColor: getAvatarColor(toIdx) }}
+                      style={avatarStyle(toIdx)}
                     >
                       {getAvatarText(s.to)}
                     </div>
                   </div>
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex-1 text-center font-mono text-base font-bold tracking-tight text-route-magenta">
-                      HKD ${s.amountHKD.toFixed(2)}
+                      {formatHKD(s.amountHKD)}
                     </div>
                     <button
+                      aria-label={t.recordPaymentLabel(s.from, formatHKD(s.amountHKD), s.to)}
                       disabled={disabled}
                       onClick={() => setSelected(s)}
                       className="min-h-11 rounded-full bg-route-cyan/15 px-3 text-xs font-medium text-route-cyan hover:bg-route-cyan/25 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-route-cyan"

@@ -10,7 +10,8 @@ import { useTranslation } from '@/contexts/LanguageContext';
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
 import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
 import { resolvePayerId } from '@/lib/payer';
-import { excludeSettlements, summarizeSpending } from "@/lib/settlement-records";
+import { formatHKD } from "@/lib/formatHKD";
+import { isSettlementRecord, excludeSettlements, summarizeSpending } from "@/lib/settlement-records";
 import { computeBalances, computeSettlements } from '@/lib/settlement';
 import { fillRemainder, splitDifferenceCents, splitTotalCents, toCents } from '@/lib/splits';
 import { logger } from '@/lib/logger';
@@ -21,7 +22,7 @@ import {
   SETTLEMENT_CATEGORY,
   CATEGORY_COLORS,
   CURRENCIES,
-  getAvatarColor,
+  avatarStyle,
   TOAST_STYLE,
   TOAST_DURATION,
   getAvatarText,
@@ -97,6 +98,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   const [joinCode, setJoinCode] = useState("");
   const [recentTrips, setRecentTrips] = useState<Array<{ code: string; name: string; date: string }>>([]);
   const [fetchingRate, setFetchingRate] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLDivElement>(null);
 
   // Accordion States
@@ -116,6 +118,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   // Modal States
   const [showFavoritesModal, setShowFavoritesModal] = useState(false);
   const [confirmModal, setConfirmModal] = useState<{
+    title?: string;
     message: string;
     onConfirm: () => void;
   } | null>(null);
@@ -131,18 +134,18 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
   // Share Link Handler
   const handleShareLink = async () => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined") return false;
     const shareData = buildTripShareData(data?.name, window.location.href);
 
     // Try Web Share API first (mobile)
     if (navigator.share) {
       try {
         await navigator.share(shareData);
-        showToast("已分享");
-        return;
+        showToast(t.shared);
+        return true;
       } catch (err) {
         // 用戶取消分享 -> 靜默處理，唔使 fallback 都唔使提示
-        if ((err as Error)?.name === 'AbortError') return;
+        if ((err as Error)?.name === 'AbortError') return false;
         // 其他分享失敗（例如權限被拒）-> 跌落去用複製連結 fallback
       }
     }
@@ -150,10 +153,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     // Fallback to clipboard (永遠唔會 throw / unhandled rejection)
     const copied = await copyTextToClipboard(shareData.url);
     if (copied) {
-      showToast("連結已複製，貼俾同行朋友啦");
+      showToast(t.linkCopied);
     } else {
-      showToast("複製失敗，請手動複製網址", "error");
+      showToast(t.linkFailed, "error");
     }
+    return copied;
   };
 
   // --- 核心邏輯修改：移除 localStorage，改為 Server Action 直連檢查 ---
@@ -349,17 +353,17 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     const members = memberNames.map((n) => n.trim()).filter(Boolean);
 
     if (!trimmedName || members.length < 2) {
-      showToast("請輸入旅程名稱，最少要 2 位成員", "error");
+      showToast(t.tripMinimum, "error");
       return;
     }
 
     if (trimmedName.length > 50) {
-      showToast("旅程名稱最多 50 字", "error");
+      showToast(t.tripLong, "error");
       return;
     }
 
     if (members.some(m => m.length > 20)) {
-      showToast("成員名稱最多 20 字", "error");
+      showToast(t.settingsErrors["成員名稱最多 20 字"], "error");
       return;
     }
 
@@ -453,7 +457,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
       const diffCents = splitDifferenceCents(amountHKD, customSplits);
       if (diffCents !== 0) {
-        showToast(t.errSplitMismatch((Math.abs(diffCents) / 100).toFixed(2)), "error");
+        showToast(t.errSplitMismatch(formatHKD(Math.abs(diffCents) / 100)), "error");
         return;
       }
 
@@ -516,10 +520,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         // 重新全選所有參與者
         setParticipantIds(data.members.map((m) => m.id));
         await reloadTrip(); // server 真值回來，optimistic 自動退場
-        showToast("已新增");
+        showToast(t.added);
       } catch (e) {
         logger.error("[addExpense] failed:", e);
-        const msg = e instanceof Error ? e.message : "新增失敗";
+        const msg = e instanceof Error ? e.message : t.addFailed;
         showToast(msg, "error");
       } finally {
         inFlight.current = false;
@@ -570,18 +574,27 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   // 5. 刪除支出 (Delete Expense) - Fix #9: Use custom modal
   const handleDelete = (expenseId: string) => {
     if (!data) return;
+    const record = data.expenses.find(e => e.id === expenseId);
+    if (!record) return;
+    const payment = isSettlementRecord(record);
+    const recipient = record.participants[0];
+    const recipientId = typeof recipient === "string" ? recipient : recipient?.id;
+    const recipientName = data.members.find(m => m.id === recipientId)?.name;
     setConfirmModal({
-      message: "確定刪除此記錄？",
+      title: payment ? t.deletePayment : undefined,
+      message: payment
+        ? t.deletePaymentPrompt(record.payerName, recipientName ?? t.member, formatHKD(record.amountHKD))
+        : t.deleteExpensePrompt,
       onConfirm: () => {
         startTransition(async () => {
           applyOptimistic({ type: 'delete', id: expenseId }); // 即時移除
           try {
             unwrap(await deleteExpense(data.code, expenseId));
             await reloadTrip();
-            showToast("已刪除");
+            showToast(t.deleted);
           } catch (e) {
             logger.error("[deleteExpense] failed:", e);
-            const msg = e instanceof Error ? e.message : "刪除失敗";
+            const msg = e instanceof Error ? e.message : t.deleteFailed;
             showToast(msg, "error");
           }
         });
@@ -646,12 +659,14 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     }
 
     // 滾動到表單頂部
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    showToast("編輯模式");
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    formRef.current?.scrollIntoView({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
+    amountRef.current?.focus({ preventScroll: true });
+    showToast(t.editMode);
   };
 
-  // 7. 取消編輯 (Cancel Edit)
-  const handleCancelEdit = () => {
+  // 7. Reset after a successful edit or an explicit cancellation.
+  const resetEditForm = () => {
     setEditingExpenseId(null);
     setEditRate(null);
     setDate(todayLocalISODate());
@@ -666,7 +681,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
     if (data) {
       setParticipantIds(data.members.map(m => m.id));
     }
-    showToast("已取消編輯");
+  };
+
+  const handleCancelEdit = () => {
+    resetEditForm();
+    showToast(t.editCancelled);
   };
 
   // 8. 更新支出 (Update Expense)
@@ -707,7 +726,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
       const diffCents = splitDifferenceCents(amountHKD, customSplits);
       if (diffCents !== 0) {
-        showToast(t.errSplitMismatch((Math.abs(diffCents) / 100).toFixed(2)), "error");
+        showToast(t.errSplitMismatch(formatHKD(Math.abs(diffCents) / 100)), "error");
         return;
       }
 
@@ -760,12 +779,12 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           customSplits: splitMode === 'custom' ? customSplits : undefined,
         }));
 
-        handleCancelEdit();
+        resetEditForm();
         await reloadTrip(); // server 真值回來，optimistic 自動退場
-        showToast("已更新記錄");
+        showToast(t.updated);
       } catch (e) {
         logger.error("[updateExpense] failed:", e);
-        const msg = e instanceof Error ? e.message : "更新失敗";
+        const msg = e instanceof Error ? e.message : t.updateFailed;
         showToast(msg, "error");
       } finally {
         inFlight.current = false;
@@ -936,12 +955,12 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       const rate = data.rates?.HKD;
       if (rate) {
         setExchangeRates(prev => ({ ...prev, [currencyCode]: rate.toString() }));
-        showToast(`已取得 ${currencyCode} → HKD 匯率`);
+        showToast(t.rateLoaded(currencyCode));
       } else {
-        showToast("找不到匯率", "error");
+        showToast(t.rateFailed, "error");
       }
     } catch {
-      showToast("匯率獲取失敗，請手動輸入", "error");
+      showToast(t.rateFailed, "error");
     } finally {
       setFetchingRate(false);
     }
@@ -1038,10 +1057,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         onCopyCode={async () => {
           const copied = await copyTextToClipboard(data.code);
           if (copied) {
-            showToast("旅程碼已複製");
+            showToast(t.codeCopied);
           } else {
-            showToast("複製失敗，請手動抄低", "error");
+            showToast(t.codeFailed, "error");
           }
+          return copied;
         }}
         onEnter={() => setCreatedCode(null)}
       />
@@ -1089,6 +1109,8 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
       {/* Confirm Modal (#9) */}
       {confirmModal && (
         <ConfirmModal
+          danger
+          title={confirmModal.title}
           message={confirmModal.message}
           onConfirm={confirmModal.onConfirm}
           onClose={() => setConfirmModal(null)}
@@ -1184,10 +1206,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                     const copied = await copyTextToClipboard(data.code);
                     if (copied) {
                       setCodeCopied(true);
-                      showToast("旅程碼已複製");
+                      showToast(t.codeCopied);
                       setTimeout(() => setCodeCopied(false), 1500);
                     } else {
-                      showToast("複製失敗，請手動 select", "error");
+                      showToast(t.codeFailed, "error");
                     }
                   }}
                   className={`ml-1 flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan ${
@@ -1195,8 +1217,8 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                       ? 'bg-route-cyan/15 text-route-cyan'
                       : 'text-mist-blue hover:bg-white/5 hover:text-cloud-white'
                   }`}
-                  aria-label="複製旅程碼"
-                  title="複製旅程碼"
+                  aria-label={t.copyCode}
+                  title={t.copyCode}
                 >
                   {codeCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
@@ -1204,14 +1226,14 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
               <div className="text-right">
                 <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-route-cyan">Live Route</div>
                 <div className="text-xs font-medium text-mist-blue">
-                  {language === 'zh' ? `${data.members.length} 位同行` : `${data.members.length} travelers`}
+                  {t.travelers(data.members.length)}
                 </div>
               </div>
             </div>
 
             {/* 分享權限提示：講清楚有連結嘅人都入到嚟 */}
             <p className="mt-2 text-xs text-mist-blue">
-              🔓 有呢個連結嘅人，都可以睇同編輯呢個旅程
+              🔓 {t.shareAccess}
             </p>
           </div>
 
@@ -1221,7 +1243,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
               members={data.members}
               activeId={payerId}
               routeLabel={language === 'zh' ? '同行航線' : 'TRAVEL ROUTE'}
-              branchLabel={language === 'zh' ? '結算' : 'Settle'}
+              branchLabel={t.repayment}
             />
           </div>
 
@@ -1242,18 +1264,18 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
              {/* #3: Edit mode banner */}
              {editingExpenseId && (
                <div className="-mt-1 flex items-center justify-between rounded-lg bg-signal-amber/15 px-3 py-2 text-xs font-bold text-signal-amber">
-                 <span>✏️ 編輯模式</span>
-                 <button onClick={handleCancelEdit} className="text-mist-blue hover:text-cloud-white">✕ 取消</button>
+                 <span>✏️ {t.editMode}</span>
+                 <button onClick={handleCancelEdit} className="min-h-11 min-w-11 text-mist-blue hover:text-cloud-white">✕ {t.cancel}</button>
                </div>
              )}
              {/* Quick Add heading — 月台資訊 */}
              <div className="flex items-end justify-between gap-2">
                <div className="space-y-0.5">
-                 <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-route-cyan">Quick Add · 下一站</div>
-                 <h2 className="text-lg font-bold text-cloud-white">快速記一筆</h2>
+                 <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-route-cyan">{t.nextStop}</div>
+                 <h2 className="text-lg font-bold text-cloud-white">{t.quickAdd}</h2>
                </div>
                <p className="pb-0.5 text-right text-xs text-mist-blue">
-                 {date === todayISO ? '今日' : formatDate(date)} · {splitMode === 'equal' ? (participantIds.length === data.members.length ? '全員平均分' : `${participantIds.length} 人平均分`) : '自訂分帳'}
+                 {date === todayISO ? t.today : formatDate(date)} · {splitMode === 'equal' ? (participantIds.length === data.members.length ? t.splitEveryone : t.splitCount(participantIds.length)) : t.customSplit}
                </p>
              </div>
              {/* 類別 = 路線站點（橫向排列，可捲動；44px targets） */}
@@ -1266,7 +1288,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                       key={c.id}
                       onClick={() => setCategory(c.id)}
                       aria-pressed={isSelected}
-                      className={`group relative flex min-h-[48px] min-w-[48px] flex-1 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt motion-reduce:transition-none motion-reduce:active:scale-100 lg:min-h-[56px] lg:py-2 ${
+                      className={`group relative flex min-h-[48px] min-w-[48px] flex-auto shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt motion-reduce:transition-none motion-reduce:active:scale-100 lg:min-h-[56px] lg:py-2 ${
                         isSelected
                           ? 'border-route-cyan bg-route-cyan/10 shadow-[0_0_12px_rgba(94,235,255,0.25)]'
                           : 'border-white/10 bg-elevated-ink/60 hover:border-white/25'
@@ -1279,7 +1301,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                       />
                       <span className="text-lg leading-none">{c.icon}</span>
                       <span className={`px-0.5 text-center text-[11px] leading-tight ${isSelected ? 'font-bold text-cloud-white' : 'text-mist-blue'}`}>
-                        {(() => { const v = t[c.id as keyof typeof t]; return typeof v === 'string' ? v : c.label; })()}
+                        {t[c.id]}
                       </span>
                     </button>
                   );
@@ -1290,7 +1312,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
              <div aria-hidden="true" className="ticket-perf mx-1 my-1" />
 
              {/* Currency + Amount (金額月台 — 主要資料) */}
-             <div className="grid grid-cols-[1fr_1.4fr] gap-3">
+             <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3">
                <label className="flex flex-col gap-1">
                  <span className="text-xs font-medium text-mist-blue">{t.currency}</span>
                  <select
@@ -1302,7 +1324,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                        setCustomCurrency('');
                      }
                    }}
-                   className="h-[52px] w-full appearance-none rounded-xl border border-white/10 bg-elevated-ink px-3 text-center text-base sm:text-[15px] font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
+                   className="h-[52px] w-full appearance-none rounded-xl border border-white/10 bg-elevated-ink px-3 text-center text-base font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
                    style={{
                      backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%235eebff' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`,
                      backgroundPosition: 'right 0.5rem center',
@@ -1312,7 +1334,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                  >
                    {CURRENCIES.map(c => (
                      <option key={c.code} value={c.code}>
-                       {c.flag} {c.code} {language === 'zh' && c.code === 'HKD' ? '港幣' : ''}
+                       {c.flag} {c.code} {language === 'zh' && c.code === 'HKD' ? t.currencyLabel : ''}
                      </option>
                    ))}
                  </select>
@@ -1323,6 +1345,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                  <input
                    type="number"
                    step="0.01"
+                   ref={amountRef}
                    inputMode="decimal"
                    autoComplete="off"
                    placeholder={`${t.amountPh} (${getFinalCurrency()})`}
@@ -1337,11 +1360,11 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
              {currency === 'OTHER' && (
                <input
                  type="text"
-                 placeholder="輸入幣種代碼 (如: SGD, MYR)"
-                 aria-label="自訂幣種代碼"
+                 placeholder={t.currencyExample}
+                 aria-label={t.enterCurrencyCode}
                  value={customCurrency}
                  onChange={(e) => setCustomCurrency(e.target.value.toUpperCase())}
-                 className="w-full rounded-xl border border-white/10 bg-elevated-ink p-3 text-base sm:text-sm text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
+                 className="w-full rounded-xl border border-white/10 bg-elevated-ink p-3 text-base text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
                  maxLength={5}
                />
              )}
@@ -1362,6 +1385,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                    <input
                      type="number"
                      step="0.000001"
+                     inputMode="decimal"
                      placeholder="0.000000"
                      value={exchangeRates[getFinalCurrency()] || ''}
                      onChange={(e) => {
@@ -1371,22 +1395,22 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                          [code]: e.target.value,
                        }));
                      }}
-                     className="min-w-0 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-base sm:text-sm text-cloud-white focus:border-signal-amber focus:outline-none"
-                     aria-label={`${getFinalCurrency()} 兌 HKD 匯率`}
+                     className="min-h-11 min-w-11 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-base text-cloud-white focus:border-signal-amber focus:outline-none"
+                     aria-label={t.rateLabel(getFinalCurrency())}
                    />
                    <button
                      onClick={() => fetchExchangeRate(getFinalCurrency())}
                      disabled={fetchingRate}
                      className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-signal-amber/15 text-xs text-signal-amber transition-colors hover:bg-signal-amber/25 disabled:opacity-50"
-                     aria-label="自動取得匯率"
-                     title="自動取得匯率"
+                     aria-label={t.autoRate}
+                     title={t.autoRate}
                    >
                      {fetchingRate ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCw className="w-4 h-4" />}
                    </button>
                  </div>
                  {amount && calculateHKD() > 0 && (
                    <div className="pr-1 text-right font-mono text-xs text-signal-amber">
-                     ≈ HKD ${calculateHKD().toFixed(2)}
+                     ≈ {formatHKD(calculateHKD())}
                    </div>
                  )}
                </div>
@@ -1394,7 +1418,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
              {/* 付款人 (default view) — 亮起現時站點 */}
              <div className="space-y-1.5">
-                  <span className="text-xs text-mist-blue">{t.whoPaid}:</span>
+                  <span className="text-xs text-mist-blue">{t.whoPaid}</span>
                   <div className="flex flex-wrap gap-3 px-1 py-1.5 lg:py-3">
                     {data.members.map((m, idx) => (
                       <div key={m.id} className="w-12 text-center">
@@ -1403,12 +1427,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                           className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
                             payerId === m.id
                               ? 'scale-110 border-route-cyan shadow-[0_0_14px_rgba(94,235,255,0.6)]'
-                              : 'border-white/15 opacity-60 hover:scale-105 hover:opacity-100'
+                              : 'border-white/15 hover:scale-105'
                           }`}
-                          style={{
-                            backgroundColor: getAvatarColor(idx),
-                          }}
-                          aria-label={`付款人 ${m.name}`}
+                          style={avatarStyle(idx)}
+                          aria-label={`${t.payer} ${m.name}`}
                           aria-pressed={payerId === m.id}
                           title={m.name}
                         >
@@ -1433,12 +1455,12 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
              >
                <summary
                  className="flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan [&::-webkit-details-marker]:hidden"
-                 aria-label="調整分帳"
+                 aria-label={t.adjustSplit}
                >
                  <span className="flex min-w-0 items-center gap-2 text-sm font-medium text-cloud-white">
-                   ⚙️ 調整分帳
+                   ⚙️ {t.adjustSplit}
                    <span className="truncate text-xs text-mist-blue">
-                     {splitMode === 'equal' ? (participantIds.length === data.members.length ? '全員平均分' : `${participantIds.length} 人平均分`) : '自訂分帳'} · {date === todayISO ? '今日' : formatDate(date)}
+                     {splitMode === 'equal' ? (participantIds.length === data.members.length ? t.splitEveryone : t.splitCount(participantIds.length)) : t.customSplit} · {date === todayISO ? t.today : formatDate(date)}
                    </span>
                  </span>
                  <ChevronDown className="w-4 h-4 flex-shrink-0 text-mist-blue transition-transform group-open:rotate-180" aria-hidden="true" />
@@ -1449,29 +1471,29 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                 <details className="group/dn overflow-hidden rounded-lg border border-white/10 bg-midnight-platform">
                   <summary className="flex min-h-[44px] cursor-pointer list-none items-center justify-between rounded-lg px-3 transition-colors hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0 flex-1 truncate text-sm text-cloud-white">
-                      📅 {date === todayISO ? '今日' : formatDate(date)}
+                      📅 {date === todayISO ? t.today : formatDate(date)}
                       {note && <span className="text-mist-blue"> · 📝 {note}</span>}
                     </span>
                     <ChevronDown className="ml-2 w-4 h-4 flex-shrink-0 text-mist-blue transition-transform group-open/dn:rotate-180" aria-hidden="true" />
                   </summary>
                   <div className="grid grid-cols-2 gap-3 px-3 pb-3 pt-1">
                     <label className="contents">
-                      <span className="sr-only">日期</span>
+                      <span className="sr-only">{t.date}</span>
                       <input
                         type="date"
                         value={date}
                         onChange={(e) => { if (e.target.value) setDate(e.target.value); }}
-                        className="h-[44px] w-full appearance-none rounded-lg border border-white/10 bg-elevated-ink px-3 text-base sm:text-[14px] font-medium leading-normal text-cloud-white focus:border-route-cyan focus:outline-none"
+                        className="h-[44px] w-full appearance-none rounded-lg border border-white/10 bg-elevated-ink px-3 text-base font-medium leading-normal text-cloud-white focus:border-route-cyan focus:outline-none"
                       />
                     </label>
                     <label className="contents">
-                      <span className="sr-only">備註</span>
+                      <span className="sr-only">{t.note}</span>
                       <input
                         type="text"
                         placeholder={t.notePh}
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        className="h-[44px] w-full rounded-lg border border-white/10 bg-elevated-ink px-3 text-base sm:text-[14px] font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
+                        className="h-[44px] w-full rounded-lg border border-white/10 bg-elevated-ink px-3 text-base font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
                       />
                     </label>
                   </div>
@@ -1479,8 +1501,8 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
                 {/* 誰分擔 - Avatar Style with 全選/全不選 */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-mist-blue">{t.whoSplit}:</span>
+                  <div className="flex flex-wrap items-center justify-between">
+                    <span className="text-xs text-mist-blue">{t.whoSplit}</span>
                     <div className="flex gap-2">
                       <button
                         onClick={() => setParticipantIds(data.members.map(m => m.id))}
@@ -1510,12 +1532,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                             className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
                               isSelected
                                 ? 'scale-110 border-route-cyan shadow-[0_0_12px_rgba(94,235,255,0.5)]'
-                                : 'border-white/15 opacity-60 hover:scale-105 hover:opacity-100'
+                                : 'border-white/15 hover:scale-105'
                             }`}
-                            style={{
-                              backgroundColor: getAvatarColor(idx),
-                            }}
-                            aria-label={`分擔者 ${m.name}`}
+                            style={avatarStyle(idx)}
+                            aria-label={`${t.participant} ${m.name}`}
                             aria-pressed={isSelected}
                             title={m.name}
                           >
@@ -1535,13 +1555,12 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
                 {/* Split Mode Toggle (segmented control) */}
                 {participantIds.length > 0 && (
-                  <div className="flex items-center gap-2 pt-2">
+                  <div className="flex flex-wrap items-center gap-2 pt-2">
                     <span className="whitespace-nowrap text-xs text-mist-blue">{t.splitMode}:</span>
                     <div className="flex rounded-full border border-white/10 bg-midnight-platform p-0.5" role="group" aria-label={t.splitMode}>
                       <button
                         onClick={() => {
-                          setSplitMode('equal');
-                          setCustomSplits({});
+                          if (splitMode !== 'equal') setSplitMode('equal');
                         }}
                         aria-pressed={splitMode === 'equal'}
                         className={`min-h-11 whitespace-nowrap rounded-full px-3 py-1 text-xs transition-all ${
@@ -1554,12 +1573,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                       </button>
                       <button
                         onClick={() => {
-                          setSplitMode('custom');
-                          const newSplits: Record<string, string> = {};
-                          participantIds.forEach(id => {
-                            newSplits[id] = '';
-                          });
-                          setCustomSplits(newSplits);
+                          if (splitMode !== 'custom') setSplitMode('custom');
                         }}
                         aria-pressed={splitMode === 'custom'}
                         className={`min-h-11 whitespace-nowrap rounded-full px-3 py-1 text-xs transition-all ${
@@ -1577,19 +1591,20 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                 {/* Custom Split Inputs */}
                 {splitMode === 'custom' && participantIds.length > 0 && (
                   <div className="space-y-2 rounded-xl border border-white/10 bg-midnight-platform p-3">
-                    <div className="mb-2 text-xs text-mist-blue">輸入各人分擔金額 (HKD):</div>
+                    <div className="mb-2 text-xs text-mist-blue">{t.splitHeading}</div>
                     {participantIds.map(pid => {
                       const member = data.members.find(m => m.id === pid);
                       if (!member) return null;
 
                       return (
                         <div key={pid} className="flex items-center gap-2">
-                          <span className="w-20 text-sm text-cloud-white">{member.name}:</span>
+                          <span className="w-20 break-all text-sm text-cloud-white">{member.name}:</span>
                           <input
                             type="number"
                             step="0.01"
+                            inputMode="decimal"
                             placeholder="0.00"
-                            aria-label={`${member.name} 嘅分擔金額`}
+                            aria-label={t.splitInput(member.name)}
                             value={customSplits[pid] || ''}
                             onChange={(e) => {
                               setCustomSplits(prev => ({
@@ -1597,7 +1612,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                                 [pid]: e.target.value,
                               }));
                             }}
-                            className="flex-1 rounded-lg border border-white/10 bg-elevated-ink p-2 font-mono text-base sm:text-sm text-cloud-white focus:border-route-cyan focus:outline-none"
+                            className="min-h-11 min-w-11 flex-1 rounded-lg border border-white/10 bg-elevated-ink p-2 font-mono text-base text-cloud-white focus:border-route-cyan focus:outline-none"
                           />
                         </div>
                       );
@@ -1610,7 +1625,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
                       const allocated = splitTotalCents(customSplits);
                       const diffCents = splitDifferenceCents(total, customSplits);
-                      const difference = (Math.abs(diffCents) / 100).toFixed(2);
+                      const difference = formatHKD(Math.abs(diffCents) / 100);
                       const targetId = participantIds[participantIds.length - 1];
                       const target = data.members.find(m => m.id === targetId);
                       const canFill = diffCents !== 0 && fillRemainder(total, customSplits, targetId) !== null;
@@ -1618,7 +1633,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                       return (
                         <div className="mt-2 space-y-2 text-xs">
                           <div aria-live="polite" className={`font-mono ${diffCents === 0 ? 'text-route-cyan' : 'text-route-magenta'}`}>
-                            {t.splitAllocated((allocated / 100).toFixed(2), (toCents(total) / 100).toFixed(2))}{' '}
+                            {t.splitAllocated(formatHKD(allocated / 100), formatHKD(toCents(total) / 100))}{' '}
                             {diffCents === 0 ? t.splitBalanced : diffCents > 0 ? t.splitShort(difference) : t.splitOver(difference)}
                           </div>
                           {diffCents !== 0 && target && (
@@ -1627,7 +1642,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                                 type="button"
                                 disabled={!canFill}
                                 onClick={() => setCustomSplits(prev => fillRemainder(total, prev, targetId) ?? prev)}
-                                className="rounded-lg border border-route-cyan/40 px-3 py-2 text-route-cyan disabled:opacity-50"
+                                className="min-h-11 min-w-11 break-all rounded-lg border border-route-cyan/40 px-3 py-2 text-route-cyan disabled:opacity-50"
                               >
                                 {t.splitFill(target.name)}
                               </button>
@@ -1644,14 +1659,14 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 
              {(() => {
                const missing: string[] = [];
-               if (!amount || parseFloat(amount) <= 0) missing.push('金額');
-               if (!payerId) missing.push('付款人');
-               if (participantIds.length === 0) missing.push('分擔者');
+               if (!amount || parseFloat(amount) <= 0) missing.push(t.amount);
+               if (!payerId) missing.push(t.payer);
+               if (participantIds.length === 0) missing.push(t.participant);
                const finalCur = getFinalCurrency();
-               if (finalCur !== 'HKD' && !activeEditRate && !parseFloat(exchangeRates[finalCur] || '0')) missing.push('匯率');
+               if (finalCur !== 'HKD' && !activeEditRate && !parseFloat(exchangeRates[finalCur] || '0')) missing.push(t.exchangeRate);
                return missing.length > 0 ? (
                  <div className="text-center text-xs text-mist-blue">
-                   仲未填：<span className="font-medium text-signal-amber">{missing.join('、')}</span>
+                   {t.missingFields} · <span className="font-medium text-signal-amber">{missing.join(language === 'zh' ? '、' : ', ')}</span>
                  </div>
                ) : null;
              })()}
@@ -1663,24 +1678,24 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                    disabled={submitting || isPending}
                    className="flex w-full items-center justify-center gap-2 rounded-tl-2xl rounded-br-2xl rounded-tr-md rounded-bl-md bg-signal-amber py-3.5 text-base font-bold text-night-asphalt shadow-[0_0_20px_rgba(255,184,77,0.35)] transition-colors hover:bg-signal-amber/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-amber focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt disabled:opacity-50"
                  >
-                   {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> 更新中...</> : '更新記錄'}
+                   {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> {t.updating}</> : t.updateRecord}
                  </button>
                  <button
                    onClick={handleCancelEdit}
                    disabled={submitting || isPending}
                    className="w-full rounded-xl border border-white/10 bg-elevated-ink py-3 font-bold text-cloud-white transition-colors hover:bg-white/10 disabled:opacity-50"
                  >
-                   取消編輯
+                   {t.cancelEdit}
                  </button>
                </div>
              ) : (
                <button
                  onClick={handleAddExpense}
                  disabled={submitting || isPending}
-                 aria-label={language === 'zh' ? '記低呢筆' : t.addRecord}
+                 aria-label={t.logExpense}
                  className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-tl-2xl rounded-br-2xl rounded-tr-md rounded-bl-md bg-route-cyan py-3.5 text-base font-extrabold tracking-tight text-night-asphalt shadow-[0_0_20px_rgba(94,235,255,0.4)] transition-all hover:bg-route-cyan/90 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt disabled:opacity-50 motion-reduce:active:scale-100"
                >
-                 {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> 新增中...</> : (<>{language === 'zh' ? '記低呢筆' : t.addRecord}<ArrowRight className="h-4 w-4" aria-hidden="true" /></>)}
+                 {submitting || isPending ? <><Loader2 className="w-4 h-4 animate-spin" /> {t.adding}</> : (<>{t.logExpense}<ArrowRight className="h-4 w-4" aria-hidden="true" /></>)}
                </button>
              )}
           </div>
@@ -1713,10 +1728,10 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
             <button
               onClick={handleShareLink}
               className="flex h-11 min-h-11 flex-grow items-center justify-center gap-2 rounded-xl bg-route-cyan font-bold text-night-asphalt transition-all hover:bg-route-cyan/90 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt motion-reduce:active:scale-100"
-              aria-label="分享旅程連結，任何人有連結都可以睇同編輯"
+              aria-label={`${t.shareTrip} · ${t.shareAccess}`}
             >
               <Share2 className="w-[18px] h-[18px]" />
-              分享旅程
+              {t.shareTrip}
             </button>
             <details className="relative">
               <summary
@@ -1810,7 +1825,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 export default function ExpensesPage() {
   return (
     <Suspense fallback={<TripLoader />}>
-      <Toaster position="bottom-center" theme="dark" richColors expand={false} />
+      <Toaster position="bottom-center" theme="dark" expand={false} />
       <ExpensesPageContent />
     </Suspense>
   );

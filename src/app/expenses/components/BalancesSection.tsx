@@ -1,6 +1,7 @@
+import { formatHKD } from "@/lib/formatHKD";
 import { ChevronDown } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
-import { getAvatarColor, getAvatarText } from "../constants";
+import { avatarStyle, getAvatarText } from "../constants";
 import type { summarizeSpending } from "@/lib/settlement-records";
 import type { Member } from "../types";
 
@@ -34,9 +35,11 @@ export function BalancesSection({ byMember, members, balances, expanded, onToggl
 
       {expanded && (
         <div id={panelId} className="px-4 pb-4 space-y-2">
+          <p className="text-xs text-mist-blue">{t.balanceNote}</p>
           {Object.entries(balances).map(([id, bal]) => {
             const member = members.find((m) => m.id === id);
             if (!member) return null;
+            const settled = Math.abs(bal) < 0.005;
             const memberIdx = members.findIndex(m => m.id === id);
 
             const { totalPaid, totalConsumed, paidPercent, consumedPercent } = byMember[id];
@@ -47,34 +50,34 @@ export function BalancesSection({ byMember, members, balances, expanded, onToggl
                   {/* Avatar */}
                   <div
                     className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-full text-xs font-bold text-cloud-white"
-                    style={{ backgroundColor: getAvatarColor(memberIdx) }}
+                    style={avatarStyle(memberIdx)}
                   >
                     {getAvatarText(member.name)}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex justify-between items-center">
+                    <div className="flex flex-wrap justify-between items-center gap-x-2">
                       <span className="truncate font-medium text-cloud-white">{member.name}</span>
-                      <span className={`font-mono text-sm font-bold ${bal > 0 ? "text-route-cyan" : bal < 0 ? "text-route-magenta" : "text-mist-blue"}`}>
-                        {bal > 0 ? `應收 +$${bal.toFixed(1)}` : bal < 0 ? `要付 -$${Math.abs(bal).toFixed(1)}` : "已平數 $0"}
+                      <span className={`font-mono text-sm font-bold ${settled ? "text-mist-blue" : bal > 0 ? "text-route-cyan" : "text-route-magenta"}`}>
+                        {settled ? t.even : `${bal > 0 ? t.status_get : t.status_pay} ${formatHKD(Math.abs(bal))}`}
                       </span>
                     </div>
                   </div>
                 </div>
                 {/* Visual bars */}
-                <div className="space-y-1 pl-12">
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 text-xs text-mist-blue">{t.totalAdvanced?.slice(0,1) || '墊'}</span>
+                <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 sm:pl-12">
+                  <div className="contents">
+                    <span className="text-xs text-mist-blue">{t.totalAdvanced}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
                       <div className="h-full rounded-full bg-route-cyan/70 transition-all duration-500" style={{ width: `${paidPercent}%` }} />
                     </div>
-                    <span className="w-12 text-right font-mono text-xs text-mist-blue">${totalPaid.toFixed(1)}</span>
+                    <span className="text-right font-mono text-xs text-mist-blue">{formatHKD(totalPaid)}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-6 text-xs text-mist-blue">{t.totalSpent?.slice(0,1) || '花'}</span>
+                  <div className="contents">
+                    <span className="text-xs text-mist-blue">{t.totalSpent}</span>
                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
                       <div className="h-full rounded-full bg-route-magenta/70 transition-all duration-500" style={{ width: `${consumedPercent}%` }} />
                     </div>
-                    <span className="w-12 text-right font-mono text-xs text-mist-blue">${totalConsumed.toFixed(1)}</span>
+                    <span className="text-right font-mono text-xs text-mist-blue">{formatHKD(totalConsumed)}</span>
                   </div>
                 </div>
               </div>

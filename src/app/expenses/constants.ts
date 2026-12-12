@@ -1,15 +1,15 @@
 // 支出類別、幣種、頭像顏色等常數 + 純顯示 helper（由 page.tsx 抽出）
 
 export const CATEGORIES = [
-  { id: "dining", label: "餐飲", icon: "🍽️" },
-  { id: "transport", label: "交通", icon: "🚗" },
-  { id: "hotel", label: "住宿", icon: "🏨" },
-  { id: "shopping", label: "購物", icon: "🛍️" },
-  { id: "activity", label: "活動", icon: "🎡" },
-  { id: "other", label: "其他", icon: "📝" },
+  { id: "dining" as const, label: "餐飲", icon: "🍽️" },
+  { id: "transport" as const, label: "交通", icon: "🚗" },
+  { id: "hotel" as const, label: "住宿", icon: "🏨" },
+  { id: "shopping" as const, label: "購物", icon: "🛍️" },
+  { id: "activity" as const, label: "活動", icon: "🎡" },
+  { id: "other" as const, label: "其他", icon: "📝" },
 ];
 
-export const SETTLEMENT_CATEGORY = { id: "settlement", label: "還款", icon: "💸" };
+export const SETTLEMENT_CATEGORY = { id: "settlement" as const, label: "還款", icon: "💸" };
 
 export function findCategory(id?: string | null) {
   return id === SETTLEMENT_CATEGORY.id ? SETTLEMENT_CATEGORY : CATEGORIES.find(c => c.id === id);
@@ -55,9 +55,27 @@ export const getAvatarColor = (index: number) => {
   return AVATAR_COLORS[index % AVATAR_COLORS.length];
 };
 
+// WCAG relative luminance for the six-digit hex avatar palette.
+export function getAvatarTextColor(background: string) {
+  const [r, g, b] = [1, 3, 5].map(start => {
+    const channel = parseInt(background.slice(start, start + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const blackContrast = (luminance + 0.05) / 0.05;
+  const whiteContrast = 1.05 / (luminance + 0.05);
+  return blackContrast >= whiteContrast ? "#000" : "#fff";
+}
+
+export function avatarStyle(index: number) {
+  const backgroundColor = getAvatarColor(index);
+  return { backgroundColor, color: getAvatarTextColor(backgroundColor) };
+}
+
+const toastSurface = { background: 'var(--color-elevated-ink)', color: 'var(--color-cloud-white)' };
 export const TOAST_STYLE = {
-  success: { background: '#10b981', color: 'white', border: 'none' },
-  error: { background: '#ef4444', color: 'white', border: 'none' },
+  success: { ...toastSurface, borderLeft: '4px solid #10b981' },
+  error: { ...toastSurface, borderLeft: '4px solid #f87171' },
 } as const;
 
 export const TOAST_DURATION = { success: 2000, error: 3000 } as const;

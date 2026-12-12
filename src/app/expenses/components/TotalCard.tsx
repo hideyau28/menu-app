@@ -1,3 +1,4 @@
+import { formatHKD } from "@/lib/formatHKD";
 import type { Dispatch, SetStateAction } from "react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { type CATEGORIES, CATEGORY_COLORS } from "../constants";
@@ -20,39 +21,34 @@ export function TotalCard({ summary, categoryFilter, setCategoryFilter }: TotalC
       <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-route-cyan/60 via-route-cyan/20 to-transparent" />
       <div className="relative">
         <div className="mb-1 font-mono text-[11px] uppercase tracking-[0.2em] text-mist-blue">{t.totalExpense}</div>
-        <div className="font-mono text-4xl font-extrabold tracking-tight text-cloud-white">
-            <span className="mr-1 text-2xl text-route-cyan">HKD</span>
-            {total.toLocaleString('en', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
+        <div className="font-mono text-[clamp(1.25rem,6vw,2.25rem)] break-all font-extrabold tracking-tight text-cloud-white">
+            {formatHKD(total)}
         </div>
         {/* Per-person average + record count, or empty hint */}
         {count > 0 ? (
-          <div className="mt-2 flex items-center gap-2 text-sm text-mist-blue">
-            <span>人均 ${average.toFixed(1)}</span>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-mist-blue">
+            <span>{t.perPerson} {formatHKD(average)}</span>
             <span className="text-mist-blue/40">·</span>
-            <span>{count} 筆記錄</span>
+            <span>{count} {count === 1 ? t.singleRecord : t.recordsSuffix}</span>
           </div>
         ) : (
           <div className="mt-2 text-sm text-mist-blue">
-            ↓ 喺下面記低第一筆支出
+            {t.emptyTotal}
           </div>
         )}
 
         {/* Rainbow Proportion Bar + Category Legend */}
         {categoryTotals.length > 0 && (
             <div className="mt-4">
-              <div className="flex h-2.5 rounded-full overflow-hidden mb-3">
+              <div aria-hidden="true" className="flex h-2.5 rounded-full overflow-hidden mb-3">
                 {categoryTotals.map(cat => (
-                  <button
+                  <span
                     key={cat.id}
-                    onClick={() => setCategoryFilter(prev => prev === cat.id ? null : cat.id)}
                     style={{
                       width: `${cat.percent}%`,
                       backgroundColor: CATEGORY_COLORS[cat.id] || '#6b7280',
                       opacity: categoryFilter && categoryFilter !== cat.id ? 0.3 : 1,
                     }}
-                    className="transition-all duration-300 hover:brightness-125"
-                    aria-label={`篩選 ${cat.label} 類別`}
-                    title={cat.label}
                   />
                 ))}
               </div>
@@ -65,7 +61,7 @@ export function TotalCard({ summary, categoryFilter, setCategoryFilter }: TotalC
                       key={cat.id}
                       onClick={() => setCategoryFilter(prev => prev === cat.id ? null : cat.id)}
                       aria-pressed={isActive}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs transition-colors ${
+                      className={`inline-flex min-h-11 min-w-11 items-center gap-1 px-2 py-0.5 rounded-full text-xs transition-colors ${
                         isActive
                           ? 'bg-route-cyan/15 text-cloud-white'
                           : categoryFilter
@@ -74,7 +70,7 @@ export function TotalCard({ summary, categoryFilter, setCategoryFilter }: TotalC
                       }`}
                     >
                       <div className="w-2 h-2 rounded-full flex-shrink-0" style={{ backgroundColor: CATEGORY_COLORS[cat.id] }} />
-                      <span>{cat.icon} {cat.label}</span>
+                      <span>{cat.icon} {t[cat.id]}</span>
                       <span className={isActive ? 'text-cloud-white/80' : 'text-mist-blue/70'}>{cat.percent.toFixed(0)}%</span>
                     </button>
                   );

@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import { getAvatarColor, getAvatarText } from "../constants";
+import { avatarStyle, getAvatarText } from "../constants";
 import type { Member } from "../types";
 
 interface NeonRouteRibbonProps {
@@ -29,7 +29,6 @@ export function NeonRouteRibbon({ members, activeId, branchLabel, routeLabel }: 
         <ol className="flex min-w-max items-start gap-0 pb-1">
           {members.map((m, idx) => {
             const isActive = m.id === activeId;
-            const color = getAvatarColor(idx);
             return (
               <li key={m.id} className="flex items-start">
                 {idx > 0 && (
@@ -49,7 +48,7 @@ export function NeonRouteRibbon({ members, activeId, branchLabel, routeLabel }: 
                         ? "border-route-cyan shadow-[0_0_14px_rgba(94,235,255,0.7)]"
                         : "border-white/15"
                     }`}
-                    style={{ backgroundColor: color }}
+                    style={avatarStyle(idx)}
                   >
                     {getAvatarText(m.name)}
                     {isActive && (
