@@ -148,11 +148,28 @@ describe("custom split server-side checks", () => {
   const updateOk = (p: Record<string, unknown>) =>
     updateExpenseSchema.safeParse({ ...p, expenseId: UUID_A }).success;
 
-  it("1. rejects splits whose total differs from amountHKD by more than 1", () => {
-    const p = withSplits({ [UUID_A]: "60", [UUID_B]: "30" });
-    expect(addOk(p)).toBe(false);
-    expect(updateOk(p)).toBe(false);
-    expect(addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "38.99" }))).toBe(false); // diff 1.01
+  it.each(["30", "38.99", "39", "40.01"])("rejects 60 + %s for 100", (second) => {
+    const p = withSplits({ [UUID_A]: "60", [UUID_B]: second });
+    expect([addOk(p), updateOk(p)]).toEqual([false, false]);
+  });
+
+  it.each([
+    ["33.33", false],
+    ["33.34", true],
+  ] as const)("checks %s + 33.33 + 33.33 for 100", (first, valid) => {
+    const p = withSplits(
+      { [UUID_A]: first, [UUID_B]: "33.33", [UUID_C]: "33.33" },
+      { participantIds: [UUID_A, UUID_B, UUID_C] },
+    );
+    expect([addOk(p), updateOk(p)]).toEqual([valid, valid]);
+  });
+
+  it("accepts splits matching the converted HKD total in cents", () => {
+    const p = withSplits(
+      { [UUID_A]: "257.69", [UUID_B]: "257.68" },
+      { amountHKD: 515.3725, originalCurrency: "JPY", originalAmount: 10000 },
+    );
+    expect([addOk(p), updateOk(p)]).toEqual([true, true]);
   });
 
   it("2. rejects splits missing a participant", () => {
@@ -173,10 +190,9 @@ describe("custom split server-side checks", () => {
     expect(updateOk(p)).toBe(false);
   });
 
-  it("5. keeps accepting matching splits, the ≤ $1 tolerance and equal split", () => {
+  it("5. keeps accepting matching splits and equal split", () => {
     expect(addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "40" }))).toBe(true);
     expect(updateOk(withSplits({ [UUID_A]: "60", [UUID_B]: "40" }))).toBe(true);
-    expect(addOk(withSplits({ [UUID_A]: "60", [UUID_B]: "39" }))).toBe(true); // diff exactly 1
     expect(addOk(validExpense({ amountHKD: 100 }))).toBe(true); // no customSplits
     // foreign currency: splits compared against amountHKD, not originalAmount
     expect(

@@ -20,6 +20,12 @@ interface Translations {
   splitMode: string;
   equalSplit: string;
   customSplit: string;
+  splitAllocated: (allocated: string, total: string) => string;
+  splitShort: (diff: string) => string;
+  splitOver: (diff: string) => string;
+  splitBalanced: string;
+  splitFill: (name: string) => string;
+  splitOthersExceed: string;
   exchangeRate: string;
   enterCurrencyCode: string;
 
@@ -129,6 +135,12 @@ const translations: Record<Language, Translations> = {
     splitMode: '分擔方式',
     equalSplit: '平均分擔',
     customSplit: '詳細輸入',
+    splitAllocated: (allocated, total) => `已分配 $${allocated} / $${total}`,
+    splitShort: (diff) => `仲差 $${diff}`,
+    splitOver: (diff) => `多咗 $${diff}`,
+    splitBalanced: '✓ 啱數',
+    splitFill: (name) => `將差額補落 ${name}`,
+    splitOthersExceed: '其他人已經超出總額',
     exchangeRate: '匯率',
     enterCurrencyCode: '輸入幣種代碼',
 
@@ -236,6 +248,12 @@ const translations: Record<Language, Translations> = {
     splitMode: 'Split Mode',
     equalSplit: 'Equal Split',
     customSplit: 'Custom Split',
+    splitAllocated: (allocated, total) => `Allocated $${allocated} / $${total}`,
+    splitShort: (diff) => `Short by $${diff}`,
+    splitOver: (diff) => `Over by $${diff}`,
+    splitBalanced: '✓ Balanced',
+    splitFill: (name) => `Put the difference on ${name}`,
+    splitOthersExceed: 'Others already exceed the total',
     exchangeRate: 'Exchange Rate',
     enterCurrencyCode: 'Enter Currency Code',
 

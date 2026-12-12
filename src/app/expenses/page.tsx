@@ -10,6 +10,7 @@ import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
 import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
 import { resolvePayerId } from '@/lib/payer';
 import { computeBalances, computeSettlements } from '@/lib/settlement';
+import { fillRemainder, splitDifferenceCents, splitTotalCents, toCents } from '@/lib/splits';
 import { logger } from '@/lib/logger';
 import { applyExpenseOptimistic, type TripData, type ExpenseItem } from "./types";
 import {
@@ -435,12 +436,9 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         return;
       }
 
-      const splitTotal = Object.values(customSplits)
-        .reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
-      const diff = Math.abs(amountHKD - splitTotal);
-
-      if (diff > 1) {
-        showToast(t.errSplitMismatch(diff.toFixed(1)), "error");
+      const diffCents = splitDifferenceCents(amountHKD, customSplits);
+      if (diffCents !== 0) {
+        showToast(t.errSplitMismatch((Math.abs(diffCents) / 100).toFixed(2)), "error");
         return;
       }
 
@@ -653,12 +651,9 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         return;
       }
 
-      const splitTotal = Object.values(customSplits)
-        .reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
-      const diff = Math.abs(amountHKD - splitTotal);
-
-      if (diff > 1) {
-        showToast(t.errSplitMismatch(diff.toFixed(1)), "error");
+      const diffCents = splitDifferenceCents(amountHKD, customSplits);
+      if (diffCents !== 0) {
+        showToast(t.errSplitMismatch((Math.abs(diffCents) / 100).toFixed(2)), "error");
         return;
       }
 
@@ -1567,19 +1562,36 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                     {/* Validation Display */}
                     {(() => {
                       const total = calculateHKD();
-                      const splitTotal = Object.values(customSplits)
-                        .reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
-                      const diff = Math.abs(total - splitTotal);
+                      if (!(total > 0)) return null;
 
-                      if (total > 0 && splitTotal > 0) {
-                        return (
-                          <div className={`mt-2 font-mono text-xs ${diff <= 1 ? 'text-route-cyan' : 'text-route-magenta'}`}>
-                            已分配: ${splitTotal.toFixed(1)} / ${total.toFixed(1)}
-                            {diff > 1 && ` (差額: $${diff.toFixed(1)})`}
+                      const allocated = splitTotalCents(customSplits);
+                      const diffCents = splitDifferenceCents(total, customSplits);
+                      const difference = (Math.abs(diffCents) / 100).toFixed(2);
+                      const targetId = participantIds[participantIds.length - 1];
+                      const target = data.members.find(m => m.id === targetId);
+                      const canFill = diffCents !== 0 && fillRemainder(total, customSplits, targetId) !== null;
+
+                      return (
+                        <div className="mt-2 space-y-2 text-xs">
+                          <div aria-live="polite" className={`font-mono ${diffCents === 0 ? 'text-route-cyan' : 'text-route-magenta'}`}>
+                            {t.splitAllocated((allocated / 100).toFixed(2), (toCents(total) / 100).toFixed(2))}{' '}
+                            {diffCents === 0 ? t.splitBalanced : diffCents > 0 ? t.splitShort(difference) : t.splitOver(difference)}
                           </div>
-                        );
-                      }
-                      return null;
+                          {diffCents !== 0 && target && (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={!canFill}
+                                onClick={() => setCustomSplits(prev => fillRemainder(total, prev, targetId) ?? prev)}
+                                className="rounded-lg border border-route-cyan/40 px-3 py-2 text-route-cyan disabled:opacity-50"
+                              >
+                                {t.splitFill(target.name)}
+                              </button>
+                              {!canFill && <span className="text-signal-amber">{t.splitOthersExceed}</span>}
+                            </div>
+                          )}
+                        </div>
+                      );
                     })()}
                   </div>
                 )}

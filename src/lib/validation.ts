@@ -1,7 +1,7 @@
 // 系統邊界輸入驗證 (Zod)
-// 注意：呢度只做「驗證 / 邊界檢查」（包括自訂分帳總和比較），唔改任何金額、唔做 rounding。
-// 所有錢數運算邏輯仍然喺 actions.ts / page.tsx 入面，原封不動。
+// 只做驗證，唔改任何金額。自訂分帳逐項轉仙後，總和必須同港幣總額嘅仙數完全一致。
 import { z } from "zod";
+import { splitDifferenceCents } from "./splits";
 
 const UUID = z
   .string()
@@ -61,11 +61,6 @@ const expenseFields = {
   customSplits: z.record(z.string(), splitValue).optional(),
 };
 
-// 同前端（expenses/page.tsx 自訂分帳驗證）一致嘅容許差額（HKD）
-const SPLIT_TOTAL_TOLERANCE_HKD = 1;
-
-// 自訂分帳嘅 server 端檢查：只做比較，唔改任何數值、唔 round。
-// splits 係 HKD，同 amountHKD 比（外幣都係用 HKD 比）。
 function checkCustomSplits(
   data: { participantIds: string[]; amountHKD: number; customSplits?: Record<string, string> },
   ctx: z.RefinementCtx,
@@ -87,8 +82,7 @@ function checkCustomSplits(
     return;
   }
 
-  const splitTotal = Object.values(splits).reduce((sum, val) => sum + (parseFloat(val) || 0), 0);
-  if (Math.abs(data.amountHKD - splitTotal) > SPLIT_TOTAL_TOLERANCE_HKD) {
+  if (splitDifferenceCents(data.amountHKD, splits) !== 0) {
     ctx.addIssue({ code: "custom", path: ["customSplits"], message: "分帳總和同總額對唔上" });
   }
 }
