@@ -147,6 +147,7 @@ def draw_share_image() -> None:
 
 
 for icon_size, filename in [
+    (1024, "icon-1024.png"),
     (512, "icon-512.png"),
     (192, "icon-192.png"),
     (180, "apple-touch-icon.png"),

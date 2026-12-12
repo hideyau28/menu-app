@@ -65,19 +65,10 @@ export const TOAST_DURATION = { success: 2000, error: 3000 } as const;
 export const MEMBER_NAME_EXAMPLES = ['阿明', 'Alex', '阿May', '小強', '阿珍', '阿東', 'Kelly', '阿傑'];
 
 export const getAvatarText = (name: string) => {
-  if (!name) return '?';
-
-  // Check if the first character is ASCII (English/Latin)
-  const firstChar = name.charAt(0);
-  const isAscii = firstChar.charCodeAt(0) < 128;
-
-  if (isAscii) {
-    // For ASCII/English names, take the first 2 letters and uppercase
-    return name.slice(0, 2).toUpperCase();
-  } else {
-    // For Chinese/other names, take the first character
-    return name.slice(0, 1);
-  }
+  const [first, second] = name;
+  if (!first) return "?";
+  if (second && "阿小老大".includes(first)) return second;
+  return /\p{Script=Latin}/u.test(first) ? first.toUpperCase() : first;
 };
 
 const ZERO_DECIMAL_CURRENCIES = new Set(["JPY", "KRW", "TWD", "VND", "IDR"]);

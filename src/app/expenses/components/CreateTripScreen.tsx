@@ -1,5 +1,4 @@
 import type { Dispatch, SetStateAction } from "react";
-import { Toaster } from "sonner";
 import { Loader2 } from "lucide-react";
 import { getAvatarColor, getAvatarText, MEMBER_NAME_EXAMPLES } from "../constants";
 
@@ -44,7 +43,6 @@ export function CreateTripScreen({
       <div className="fixed bottom-20 -right-20 w-60 h-60 rounded-full opacity-10 pointer-events-none"
         style={{ background: 'radial-gradient(circle, #8b5cf6 0%, transparent 70%)' }}
       />
-      <Toaster position="bottom-center" theme="dark" richColors expand={false} />
       <div className="max-w-md md:max-w-4xl mx-auto relative">
         <div className="md:grid md:grid-cols-2 md:gap-10 md:items-start">
           {/* Left column: brand + onboarding teaching */}
@@ -85,7 +83,7 @@ export function CreateTripScreen({
             <div className="text-sm text-gray-400 mb-2">🔗 加入旅程</div>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
               <input
-                className="w-full min-w-0 p-3 bg-black rounded-xl border border-gray-700 text-center tracking-widest uppercase font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                className="text-base w-full min-w-0 p-3 bg-black rounded-xl border border-gray-700 text-center tracking-widest uppercase font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                 placeholder="輸入旅程碼"
                 aria-label="旅程碼"
                 value={joinCode}
@@ -157,7 +155,7 @@ export function CreateTripScreen({
           </div>
 
           <input
-          className="w-full p-4 bg-[#1c1c1e] rounded-xl mb-4 border border-gray-800"
+          className="text-base w-full p-4 bg-[#1c1c1e] rounded-xl mb-4 border border-gray-800"
           placeholder="旅程名稱 (如: 東京之旅)"
           aria-label="旅程名稱"
           value={tripName}
@@ -183,7 +181,7 @@ export function CreateTripScreen({
               {memberNames.map((n, i) => (
               <div key={i} className="flex gap-2">
                   <input
-                      className="flex-1 p-4 bg-[#1c1c1e] rounded-xl border border-gray-800"
+                      className="text-base flex-1 p-4 bg-[#1c1c1e] rounded-xl border border-gray-800"
                       placeholder={`成員 ${i + 1}（如：${MEMBER_NAME_EXAMPLES[i % MEMBER_NAME_EXAMPLES.length]}）`}
                       aria-label={`成員 ${i + 1} 名稱`}
                       value={n}

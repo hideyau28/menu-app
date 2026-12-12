@@ -37,10 +37,16 @@ const splitValue = z.string().refine((v) => {
 
 export const tripCodeSchema = z.string().trim().min(1, "請輸入旅程碼").max(16, "旅程碼無效");
 
+const memberName = z.string().trim().min(1, "請輸入成員名稱").max(20, "成員名稱最多 20 字");
+export const addMemberSchema = z.object({ code: tripCodeSchema, name: memberName });
+export const deleteMemberSchema = z.object({ code: tripCodeSchema, memberId: UUID.toLowerCase() });
+export const renameMemberSchema = deleteMemberSchema.extend({ newName: memberName });
+export const deleteTripSchema = z.object({ code: tripCodeSchema, confirmName: z.string().trim() });
+
 export const createTripSchema = z.object({
   name: z.string().trim().min(1, "請輸入旅程名稱").max(50, "旅程名稱最多 50 字"),
   memberNames: z
-    .array(z.string().trim().min(1).max(20, "成員名稱最多 20 字"))
+    .array(memberName)
     .min(2, "最少要 2 位成員")
     .max(50, "成員數目過多"),
 });

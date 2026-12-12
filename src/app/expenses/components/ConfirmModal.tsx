@@ -3,6 +3,7 @@ import { useTranslation } from "@/contexts/LanguageContext";
 import { Trash2 } from "lucide-react";
 
 interface ConfirmModalProps {
+  danger?: boolean;
   title?: string;
   confirmLabel?: string;
   message: string;
@@ -12,7 +13,7 @@ interface ConfirmModalProps {
 
 const TITLE_ID = "confirm-modal-title";
 
-export function ConfirmModal({ title, confirmLabel, message, onConfirm, onClose }: ConfirmModalProps) {
+export function ConfirmModal({ danger, title, confirmLabel, message, onConfirm, onClose }: ConfirmModalProps) {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
@@ -24,6 +25,7 @@ export function ConfirmModal({ title, confirmLabel, message, onConfirm, onClose 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
         return;
       }
@@ -73,7 +75,7 @@ export function ConfirmModal({ title, confirmLabel, message, onConfirm, onClose 
           <h2 id={TITLE_ID} className="text-base font-semibold">
             {title ?? message}
           </h2>
-          <div className="text-sm text-gray-300 mt-2 break-words">{title ? message : "呢個動作冇得復原"}</div>
+          <div className="max-w-full text-sm text-gray-300 mt-2 break-words">{title ? message : "呢個動作冇得復原"}</div>
         </div>
         <div className="flex border-t border-gray-700">
           <button
@@ -88,7 +90,7 @@ export function ConfirmModal({ title, confirmLabel, message, onConfirm, onClose 
               onConfirm();
               onClose();
             }}
-            className={`flex-1 py-3 font-bold active:bg-gray-700/50 ${title ? "text-route-cyan" : "text-red-400"}`}
+            className={`flex-1 py-3 font-bold active:bg-gray-700/50 ${title && !danger ? "text-route-cyan" : "text-red-400"}`}
           >
             {confirmLabel ?? "確定刪除"}
           </button>

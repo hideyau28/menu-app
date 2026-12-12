@@ -7,6 +7,26 @@ const STORAGE_KEY = 'tripUtility_language';
 type Language = 'zh' | 'en';
 
 interface Translations {
+  tripSettings: string;
+  membersTitle: string;
+  memberName: string;
+  renameMember: string;
+  addMember: string;
+  saveName: string;
+  closeSettings: string;
+  deleteMember: string;
+  changeCode: string;
+  changeCodeBody: string;
+  confirmCode: string;
+  codeChanged: string;
+  deleteTrip: string;
+  deleteTripBody: string;
+  tripDeleted: string;
+  membersUpdated: string;
+  membersRefreshFailed: string;
+  settingsFailed: string;
+  deleteMemberPrompt: (name: string) => string;
+  settingsErrors: Record<string, string>;
   // UI Labels
   totalExpense: string;
   currency: string;
@@ -131,6 +151,37 @@ interface Translations {
 
 const translations: Record<Language, Translations> = {
   zh: {
+    tripSettings: '旅程設定',
+    membersTitle: '成員',
+    memberName: '成員名稱',
+    renameMember: '改名',
+    addMember: '加成員',
+    saveName: '儲存',
+    closeSettings: '關閉',
+    deleteMember: '刪除成員',
+    changeCode: '換旅程碼',
+    changeCodeBody: '換咗之後，舊連結同舊旅程碼即刻失效，要將新連結再分享俾同行朋友。',
+    confirmCode: '確定換碼',
+    codeChanged: '已換新旅程碼',
+    deleteTrip: '刪除旅程',
+    deleteTripBody: '所有成員同記錄會永久刪除，冇得還原。請輸入旅程名稱確認：',
+    tripDeleted: '旅程已刪除',
+    membersUpdated: '成員已更新',
+    membersRefreshFailed: '成員已更新，但未能重新載入，請重新整理頁面。',
+    settingsFailed: '出咗啲問題，請再試一次',
+    deleteMemberPrompt: (name) => `確定刪除 ${name}？`,
+    settingsErrors: {
+      '成員數目已經到上限': '成員數目已經到上限',
+      '已經有同名成員': '已經有同名成員',
+      '呢位成員有記錄，唔可以刪除': '呢位成員有記錄，唔可以刪除',
+      '旅程最少要有一位成員': '旅程最少要有一位成員',
+      '旅程名稱唔啱，冇刪除': '旅程名稱唔啱，冇刪除',
+      '搵唔到呢位成員': '搵唔到呢位成員',
+      '搵唔到呢個旅程': '搵唔到呢個旅程',
+      '請輸入成員名稱': '請輸入成員名稱',
+      '成員名稱最多 20 字': '成員名稱最多 20 字',
+      '操作太頻繁，請稍後再試': '操作太頻繁，請稍後再試',
+    },
     // UI Labels
     totalExpense: '總開支',
     currency: '幣別',
@@ -253,6 +304,37 @@ const translations: Record<Language, Translations> = {
     emptyFilteredHint: '清除篩選睇返全部',
   },
   en: {
+    tripSettings: 'Trip settings',
+    membersTitle: 'Members',
+    memberName: 'Member name',
+    renameMember: 'Rename',
+    addMember: 'Add member',
+    saveName: 'Save',
+    closeSettings: 'Close',
+    deleteMember: 'Delete member',
+    changeCode: 'Change trip code',
+    changeCodeBody: 'The old link and code will stop working immediately. Share the new link with everyone on the trip.',
+    confirmCode: 'Change code',
+    codeChanged: 'Trip code changed',
+    deleteTrip: 'Delete trip',
+    deleteTripBody: 'All members and records will be permanently deleted. This cannot be undone. Type the trip name to confirm.',
+    tripDeleted: 'Trip deleted',
+    membersUpdated: 'Members updated',
+    membersRefreshFailed: 'Members updated. Reload the page to see the changes.',
+    settingsFailed: 'Something went wrong. Please try again.',
+    deleteMemberPrompt: (name) => `Delete ${name}?`,
+    settingsErrors: {
+      '成員數目已經到上限': 'This trip already has 50 members.',
+      '已經有同名成員': 'Another member already has that name.',
+      '呢位成員有記錄，唔可以刪除': 'This member has records and cannot be deleted.',
+      '旅程最少要有一位成員': 'A trip needs at least one member.',
+      '旅程名稱唔啱，冇刪除': 'The trip name did not match. Nothing was deleted.',
+      '搵唔到呢位成員': 'Member not found.',
+      '搵唔到呢個旅程': 'Trip not found.',
+      '請輸入成員名稱': 'Enter a member name.',
+      '成員名稱最多 20 字': 'Member names can be up to 20 characters.',
+      '操作太頻繁，請稍後再試': 'Too many requests. Try again later.',
+    },
     // UI Labels
     totalExpense: 'Total Expense',
     currency: 'Currency',

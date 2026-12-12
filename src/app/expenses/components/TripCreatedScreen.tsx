@@ -1,4 +1,3 @@
-import { Toaster } from "sonner";
 import { useEffect, useState } from "react";
 import { Share2, Copy, Check, ArrowRight } from "lucide-react";
 
@@ -58,7 +57,6 @@ export function TripCreatedScreen({
 
   return (
     <div className="min-h-[100dvh] bg-night-asphalt px-4 py-10 text-cloud-white">
-      <Toaster position="bottom-center" theme="dark" richColors expand={false} />
       <div className="mx-auto flex min-h-[calc(100dvh-5rem)] w-full max-w-sm flex-col">
         <div className="flex-1">
           {/* 建立成功 */}

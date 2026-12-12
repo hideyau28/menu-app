@@ -7,6 +7,7 @@ import { revalidatePath } from "next/cache";
 import {
   parseOrThrow,
   createTripSchema,
+  addMemberSchema, renameMemberSchema, deleteMemberSchema, deleteTripSchema,
   addExpenseSchema,
   updateExpenseSchema,
   deleteExpenseSchema,
@@ -483,4 +484,126 @@ export async function updateExpense(payload: {
   } catch (e) {
     return { ok: false, error: toActionError(e) };
   }
+}
+
+type TripClient = Awaited<ReturnType<typeof getClient>>;
+type LockedTrip = { id: string; name: string };
+type TripMember = { id: string; name: string };
+
+async function mutateTrip<T extends { code: string }, R>(
+  parse: () => T,
+  change: (client: TripClient, trip: LockedTrip, input: T) => Promise<R>,
+): Promise<ActionResult<R>> {
+  try {
+    await enforceRateLimit("mutate", 120, 60_000);
+    const input = parse();
+    const client = await getClient();
+    let data: R;
+    try {
+      await client.query("BEGIN");
+      // Serialize membership limits, duplicate checks and code changes per trip.
+      const { rows: [trip] } = await client.query<LockedTrip>(
+        "SELECT id, name FROM trips WHERE trip_code = $1 FOR UPDATE", [input.code],
+      );
+      if (!trip) throw new UserFacingError("搵唔到呢個旅程");
+      data = await change(client, trip, input);
+      await client.query("COMMIT");
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+    revalidatePath("/expenses");
+    return { ok: true, data };
+  } catch (error) {
+    return { ok: false, error: toActionError(error) };
+  }
+}
+
+async function tripMembers(client: TripClient, tripId: string, memberId?: string) {
+  // Lock before checking references so a new participant cannot cascade away.
+  const { rows } = await client.query<TripMember>(
+    "SELECT id, name FROM members WHERE trip_id = $1 FOR UPDATE", [tripId],
+  );
+  if (memberId && !rows.some(m => m.id === memberId)) {
+    throw new UserFacingError("搵唔到呢位成員");
+  }
+  return rows;
+}
+
+function checkMemberName(members: TripMember[], name: string, exceptId?: string) {
+  if (members.some(m => m.id !== exceptId && m.name.trim().toLowerCase() === name.toLowerCase())) {
+    throw new UserFacingError("已經有同名成員");
+  }
+}
+
+export async function addMember(code: string, name: string) {
+  return mutateTrip(() => parseOrThrow(addMemberSchema, { code, name }), async (client, trip, input) => {
+    const members = await tripMembers(client, trip.id);
+    if (members.length >= 50) throw new UserFacingError("成員數目已經到上限");
+    checkMemberName(members, input.name);
+    const { rows } = await client.query<TripMember>(
+      "INSERT INTO members (trip_id, name) VALUES ($1, $2) RETURNING id, name", [trip.id, input.name],
+    );
+    return rows[0];
+  });
+}
+
+export async function renameMember(code: string, memberId: string, newName: string) {
+  return mutateTrip(
+    () => parseOrThrow(renameMemberSchema, { code, memberId, newName }),
+    async (client, trip, input) => {
+      const members = await tripMembers(client, trip.id, input.memberId);
+      checkMemberName(members, input.newName, input.memberId);
+      await client.query("UPDATE members SET name = $1 WHERE id = $2 AND trip_id = $3",
+        [input.newName, input.memberId, trip.id]);
+    },
+  );
+}
+
+export async function deleteMember(code: string, memberId: string) {
+  return mutateTrip(
+    () => parseOrThrow(deleteMemberSchema, { code, memberId }),
+    async (client, trip, input) => {
+      const members = await tripMembers(client, trip.id, input.memberId);
+      const { rows } = await client.query<{ used: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM expenses WHERE payer_member_id = $1)
+             OR EXISTS (SELECT 1 FROM expense_participants WHERE member_id = $1) AS used`,
+        [input.memberId],
+      );
+      if (rows[0].used) throw new UserFacingError("呢位成員有記錄，唔可以刪除");
+      if (members.length === 1) throw new UserFacingError("旅程最少要有一位成員");
+      await client.query("DELETE FROM members WHERE id = $1 AND trip_id = $2", [input.memberId, trip.id]);
+    },
+  );
+}
+
+export async function regenerateTripCode(code: string) {
+  return mutateTrip(() => ({ code: parseOrThrow(tripCodeSchema, code) }), async (client, trip, input) => {
+    await client.query("SAVEPOINT rotate_code");
+    for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
+      const next = generateCode();
+      if (next === input.code) continue;
+      try {
+        await client.query("UPDATE trips SET trip_code = $1, updated_at = now() WHERE id = $2", [next, trip.id]);
+        return next;
+      } catch (error) {
+        if ((error as { code?: string })?.code !== "23505") throw error;
+        // PostgreSQL aborts the transaction on a unique violation until rollback.
+        await client.query("ROLLBACK TO SAVEPOINT rotate_code");
+      }
+    }
+    throw new Error("Trip code attempts exhausted");
+  });
+}
+
+export async function deleteTrip(code: string, confirmName: string) {
+  return mutateTrip(
+    () => parseOrThrow(deleteTripSchema, { code, confirmName }),
+    async (client, trip, input) => {
+      if (input.confirmName !== trip.name) throw new UserFacingError("旅程名稱唔啱，冇刪除");
+      await client.query("DELETE FROM trips WHERE id = $1", [trip.id]);
+    },
+  );
 }

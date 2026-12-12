@@ -34,6 +34,7 @@ import { SettlementSection, type Settlement } from "./components/SettlementSecti
 import { RecordsList } from "./components/RecordsList";
 import { TotalCard } from "./components/TotalCard";
 import { NeonRouteRibbon } from "./components/NeonRouteRibbon";
+import { TripSettingsSheet } from "./components/TripSettingsSheet";
 import { ConfirmModal } from "./components/ConfirmModal";
 import { FavoritesModal } from "./components/FavoritesModal";
 import { TripCreatedScreen } from "./components/TripCreatedScreen";
@@ -57,6 +58,8 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   const { language, setLanguage, t } = useTranslation();
 
   // State
+  const settingsButton = useRef<HTMLButtonElement>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [data, setData] = useState<TripData | null>(null);
   // Optimistic 層：渲染由 optimisticExpenses 出發，即時反映新增/改/刪
   const [isPending, startTransition] = useTransition();
@@ -293,12 +296,27 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
   }, [editingExpenseId]);
 
   // 2. 刷新數據 (Reload)
-  const reloadTrip = async () => {
+  const reloadVersion = useRef(0);
+  const reloadTrip = async (deletedMemberId?: string) => {
     if (!code) return;
+    // A committed deletion must survive even if the following refetch fails.
+    if (deletedMemberId && data) {
+      reloadVersion.current++;
+      const members = data.members.filter(member => member.id !== deletedMemberId);
+      setData(current => current && {
+        ...current, members: current.members.filter(member => member.id !== deletedMemberId),
+      });
+      setPayerId(previous => resolvePayerId(previous, members));
+      setParticipantIds(previous => previous.filter(id => id !== deletedMemberId));
+    }
+    const version = reloadVersion.current;
     try {
       const res = await getTripByCode(code);
-      if (res) {
+      if (res && version === reloadVersion.current) {
         setData(res);
+        setPayerId(previous => resolvePayerId(previous, res.members));
+        const validIds = new Set(res.members.map(member => member.id));
+        setParticipantIds(previous => previous.filter(id => validIds.has(id)));
         setPaymentNeedsRefresh(false);
         return true;
       }
@@ -1060,12 +1078,13 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
         backgroundAttachment: 'fixed',
       }}
     >
-      <Toaster
-        position="bottom-center"
-        theme="dark"
-        richColors
-        expand={false}
-      />
+      {settingsOpen && (
+        <TripSettingsSheet trip={data} reloadTrip={reloadTrip} showToast={showToast}
+          onClose={() => {
+            setSettingsOpen(false);
+            requestAnimationFrame(() => settingsButton.current?.focus());
+          }} />
+      )}
 
       {/* Confirm Modal (#9) */}
       {confirmModal && (
@@ -1075,7 +1094,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
           onClose={() => setConfirmModal(null)}
         />
       )}
-      <div className="mx-auto max-w-md lg:max-w-5xl lg:grid lg:grid-cols-[1fr_420px] lg:items-start lg:gap-x-6">
+      <div inert={settingsOpen} className="mx-auto max-w-md lg:max-w-5xl lg:grid lg:grid-cols-[1fr_420px] lg:items-start lg:gap-x-6">
           {/* Header — destination board */}
           <div className="mb-3 lg:col-start-1 lg:row-start-1 lg:mb-5">
             {/* Top strip: 產品/航線識別 + 改名 + 語言切換 */}
@@ -1084,6 +1103,14 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                 {language === 'zh' ? '旅程記帳 · 夜行航線' : 'TRIP LEDGER · NIGHT ROUTE'}
               </span>
               <div className="flex flex-shrink-0 items-center gap-2">
+                <button
+                  className="min-h-11 rounded-lg border border-white/15 px-2 text-sm text-route-cyan hover:border-route-cyan"
+                  ref={settingsButton}
+                  disabled={nameSaving || submitting || isPending}
+                  onClick={() => setSettingsOpen(true)}
+                >
+                  {t.tripSettings}
+                </button>
                 {!nameEditing && (
                   <button
                     onClick={() => { setNameDraft(data.name); setNameEditing(true); }}
@@ -1275,7 +1302,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                        setCustomCurrency('');
                      }
                    }}
-                   className="h-[52px] w-full appearance-none rounded-xl border border-white/10 bg-elevated-ink px-3 text-center text-[15px] font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
+                   className="h-[52px] w-full appearance-none rounded-xl border border-white/10 bg-elevated-ink px-3 text-center text-base sm:text-[15px] font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
                    style={{
                      backgroundImage: `url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%235eebff' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e")`,
                      backgroundPosition: 'right 0.5rem center',
@@ -1314,7 +1341,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                  aria-label="自訂幣種代碼"
                  value={customCurrency}
                  onChange={(e) => setCustomCurrency(e.target.value.toUpperCase())}
-                 className="w-full rounded-xl border border-white/10 bg-elevated-ink p-3 text-sm text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
+                 className="w-full rounded-xl border border-white/10 bg-elevated-ink p-3 text-base sm:text-sm text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
                  maxLength={5}
                />
              )}
@@ -1344,7 +1371,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                          [code]: e.target.value,
                        }));
                      }}
-                     className="min-w-0 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-sm text-cloud-white focus:border-signal-amber focus:outline-none"
+                     className="min-w-0 flex-1 rounded-lg border border-white/10 bg-elevated-ink px-2 py-1.5 font-mono text-base sm:text-sm text-cloud-white focus:border-signal-amber focus:outline-none"
                      aria-label={`${getFinalCurrency()} 兌 HKD 匯率`}
                    />
                    <button
@@ -1370,28 +1397,30 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                   <span className="text-xs text-mist-blue">{t.whoPaid}:</span>
                   <div className="flex flex-wrap gap-3 px-1 py-1.5 lg:py-3">
                     {data.members.map((m, idx) => (
-                      <button
-                        key={m.id}
-                        onClick={() => setPayerId(m.id)}
-                        className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
-                          payerId === m.id
-                            ? 'scale-110 border-route-cyan shadow-[0_0_14px_rgba(94,235,255,0.6)]'
-                            : 'border-white/15 opacity-60 hover:scale-105 hover:opacity-100'
-                        }`}
-                        style={{
-                          backgroundColor: getAvatarColor(idx),
-                        }}
-                        aria-label={`付款人 ${m.name}`}
-                        aria-pressed={payerId === m.id}
-                        title={m.name}
-                      >
-                        {getAvatarText(m.name)}
-                        {payerId === m.id && (
-                          <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-night-asphalt bg-route-cyan text-night-asphalt">
-                            <Check className="h-3 w-3" strokeWidth={3} />
-                          </div>
-                        )}
-                      </button>
+                      <div key={m.id} className="w-12 text-center">
+                        <button
+                          onClick={() => setPayerId(m.id)}
+                          className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
+                            payerId === m.id
+                              ? 'scale-110 border-route-cyan shadow-[0_0_14px_rgba(94,235,255,0.6)]'
+                              : 'border-white/15 opacity-60 hover:scale-105 hover:opacity-100'
+                          }`}
+                          style={{
+                            backgroundColor: getAvatarColor(idx),
+                          }}
+                          aria-label={`付款人 ${m.name}`}
+                          aria-pressed={payerId === m.id}
+                          title={m.name}
+                        >
+                          {getAvatarText(m.name)}
+                          {payerId === m.id && (
+                            <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-night-asphalt bg-route-cyan text-night-asphalt">
+                              <Check className="h-3 w-3" strokeWidth={3} />
+                            </div>
+                          )}
+                        </button>
+                        <div className="mt-2 truncate text-xs" title={m.name}>{m.name}</div>
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -1432,7 +1461,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                         type="date"
                         value={date}
                         onChange={(e) => { if (e.target.value) setDate(e.target.value); }}
-                        className="h-[44px] w-full appearance-none rounded-lg border border-white/10 bg-elevated-ink px-3 text-[14px] font-medium leading-normal text-cloud-white focus:border-route-cyan focus:outline-none"
+                        className="h-[44px] w-full appearance-none rounded-lg border border-white/10 bg-elevated-ink px-3 text-base sm:text-[14px] font-medium leading-normal text-cloud-white focus:border-route-cyan focus:outline-none"
                       />
                     </label>
                     <label className="contents">
@@ -1442,7 +1471,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                         placeholder={t.notePh}
                         value={note}
                         onChange={(e) => setNote(e.target.value)}
-                        className="h-[44px] w-full rounded-lg border border-white/10 bg-elevated-ink px-3 text-[14px] font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
+                        className="h-[44px] w-full rounded-lg border border-white/10 bg-elevated-ink px-3 text-base sm:text-[14px] font-medium leading-normal text-cloud-white placeholder:text-mist-blue focus:border-route-cyan focus:outline-none"
                       />
                     </label>
                   </div>
@@ -1471,32 +1500,34 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                     {data.members.map((m, idx) => {
                       const isSelected = participantIds.includes(m.id);
                       return (
-                        <button
-                          key={m.id}
-                          onClick={() => setParticipantIds(prev =>
-                            prev.includes(m.id)
-                              ? prev.filter(p => p !== m.id)
-                              : [...prev, m.id]
-                          )}
-                          className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
-                            isSelected
-                              ? 'scale-110 border-route-cyan shadow-[0_0_12px_rgba(94,235,255,0.5)]'
-                              : 'border-white/15 opacity-60 hover:scale-105 hover:opacity-100'
-                          }`}
-                          style={{
-                            backgroundColor: getAvatarColor(idx),
-                          }}
-                          aria-label={`分擔者 ${m.name}`}
-                          aria-pressed={isSelected}
-                          title={m.name}
-                        >
-                          {getAvatarText(m.name)}
-                          {isSelected && (
-                            <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-night-asphalt bg-route-cyan">
-                              <Check className="h-3 w-3 text-night-asphalt" strokeWidth={3} />
-                            </div>
-                          )}
-                        </button>
+                        <div key={m.id} className="w-12 text-center">
+                          <button
+                            onClick={() => setParticipantIds(prev =>
+                              prev.includes(m.id)
+                                ? prev.filter(p => p !== m.id)
+                                : [...prev, m.id]
+                            )}
+                            className={`relative flex h-12 w-12 items-center justify-center rounded-full border-2 text-sm font-bold text-cloud-white transition-all ${
+                              isSelected
+                                ? 'scale-110 border-route-cyan shadow-[0_0_12px_rgba(94,235,255,0.5)]'
+                                : 'border-white/15 opacity-60 hover:scale-105 hover:opacity-100'
+                            }`}
+                            style={{
+                              backgroundColor: getAvatarColor(idx),
+                            }}
+                            aria-label={`分擔者 ${m.name}`}
+                            aria-pressed={isSelected}
+                            title={m.name}
+                          >
+                            {getAvatarText(m.name)}
+                            {isSelected && (
+                              <div className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border-2 border-night-asphalt bg-route-cyan">
+                                <Check className="h-3 w-3 text-night-asphalt" strokeWidth={3} />
+                              </div>
+                            )}
+                          </button>
+                          <div className="mt-2 truncate text-xs" title={m.name}>{m.name}</div>
+                        </div>
                       );
                     })}
                   </div>
@@ -1566,7 +1597,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
                                 [pid]: e.target.value,
                               }));
                             }}
-                            className="flex-1 rounded-lg border border-white/10 bg-elevated-ink p-2 font-mono text-sm text-cloud-white focus:border-route-cyan focus:outline-none"
+                            className="flex-1 rounded-lg border border-white/10 bg-elevated-ink p-2 font-mono text-base sm:text-sm text-cloud-white focus:border-route-cyan focus:outline-none"
                           />
                         </div>
                       );
@@ -1779,6 +1810,7 @@ function TripExpenses({ code, justCreated, setCreatedCode }: {
 export default function ExpensesPage() {
   return (
     <Suspense fallback={<TripLoader />}>
+      <Toaster position="bottom-center" theme="dark" richColors expand={false} />
       <ExpensesPageContent />
     </Suspense>
   );
