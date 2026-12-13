@@ -1,7 +1,7 @@
 # Session Handoff — 2026-11-22
 
 ## Next
-- (未有) 優化已全部完成；用戶 2026-12-13 用 iPhone 開過，冇報問題
+- 用戶用 iPhone 試白色底模式（4732e0d，2026-12-13 已上 production；本地 375×667 已驗收）
 - 用戶自己做（可選）：Neon 用量警報（Free plan，唔會收錢；要驗證 email 先入到 Vercel Marketplace 嘅 Neon console）
 - Vercel Firewall 已加「Rate limit POST per IP」：每 IP 每分鐘 120 個 POST，超過回 429（2026-12-13，用戶批准）
 - App Store、私隱政策頁、自訂網域：用戶 2026-12-12 話遲啲先，暫時唔做
