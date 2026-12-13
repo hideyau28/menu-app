@@ -2,7 +2,8 @@
 
 ## Next
 - iPhone Safari 實機試 fb0d4e8（本地 375×667 Playwright 已全過：開旅程、你係邊位、HKD/JPY、外幣自訂分帳、編輯、部分還款、加成員、斷網、英文）
-- 用戶自己做：Neon 用量警報；Vercel Firewall rate limit（Claude 可以代設，要用戶批准）
+- 用戶自己做：Neon 用量警報（要登入 Neon）
+- Vercel Firewall 已加「Rate limit POST per IP」：每 IP 每分鐘 120 個 POST，超過回 429（2026-12-13，用戶批准）
 - App Store、私隱政策頁、自訂網域：用戶 2026-12-12 話遲啲先，暫時唔做
 
 ## 目標
