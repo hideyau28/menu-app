@@ -73,7 +73,7 @@ interface Translations {
   recent: string;
   join: string;
   enterCode: string;
-  joinTrip: string;
+  joinHint: string;
   tagline: string;
   appTitle: string;
   balanceNote: string;
@@ -301,7 +301,7 @@ export const translations: Record<Language, Translations> = {
     switchLanguage: "切換到英文",
     switchToLight: "轉淺色",
     switchToDark: "轉深色",
-    haveCode: "有旅程碼？",
+    haveCode: "收到旅程碼？",
     duplicate: "已經有人用咗呢個名",
     madeBy: "製作",
     homeTitle: "點樣將 App 放上主畫面？",
@@ -342,7 +342,7 @@ export const translations: Record<Language, Translations> = {
     recent: '最近旅程',
     join: '加入',
     enterCode: '輸入旅程碼',
-    joinTrip: '加入旅程',
+    joinHint: '輸入朋友俾你嘅 8 位旅程碼就入到去',
     tagline: '去旅行夾錢，條數一撳計掂',
     appTitle: '旅程記帳',
     balanceNote: '結餘已計埋還款記錄',
@@ -579,7 +579,7 @@ export const translations: Record<Language, Translations> = {
     switchLanguage: "Switch to Chinese",
     switchToLight: "Switch to light mode",
     switchToDark: "Switch to dark mode",
-    haveCode: "Have a trip code?",
+    haveCode: "Got a trip code?",
     duplicate: "Someone already has that name",
     madeBy: "Made by",
     homeTitle: "How do I add this app to my Home Screen?",
@@ -620,7 +620,7 @@ export const translations: Record<Language, Translations> = {
     recent: 'Recent trips',
     join: 'Join',
     enterCode: 'Enter trip code',
-    joinTrip: 'Join a trip',
+    joinHint: 'Enter the 8-character code your friend sent you',
     tagline: 'Split trip expenses in a tap',
     appTitle: 'Trip ledger',
     balanceNote: 'Balances include recorded repayments.',

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
-import { THEME_COLORS, THEME_STORAGE_KEY } from "@/lib/theme";
+import { THEME_COLORS, themeInitScript } from "@/lib/theme";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -69,22 +69,6 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-// Give the browser the saved color before paint. Leave Next's meta intact for hydration.
-const themeScript = `(() => {
-  let theme = "dark";
-  try {
-    if (localStorage.getItem("${THEME_STORAGE_KEY}") === "light") theme = "light";
-  } catch {}
-  document.documentElement.dataset.theme = theme;
-  if (theme === "light") {
-    const meta = document.createElement("meta");
-    meta.name = "theme-color";
-    meta.id = "initial-theme-color";
-    meta.content = "${THEME_COLORS.light}";
-    document.head.prepend(meta);
-  }
-})();`;
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -93,7 +77,7 @@ export default function RootLayout({
   return (
     <html lang="zh-HK" suppressHydrationWarning>
       <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript() }} />
       </head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-night-asphalt`}

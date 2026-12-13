@@ -22,7 +22,6 @@ interface CreateTripScreenProps {
   submitting: boolean;
 }
 
-// 情況 C：未有 code 時顯示「{t.joinTrip} / {t.recent} / 建立新旅程」
 export function CreateTripScreen({
   joinCode,
   setJoinCode,
@@ -38,30 +37,11 @@ export function CreateTripScreen({
   submitting,
 }: CreateTripScreenProps) {
   const { t, language, setLanguage } = useTranslation();
-  const joinForm = (
-    <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-      <input
-        className="text-base placeholder:text-mist-blue w-full min-w-0 p-3 bg-night-asphalt rounded-xl border border-white/15 text-center tracking-widest uppercase font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
-        placeholder={t.enterCode}
-        aria-label={t.tripCode}
-        value={joinCode}
-        onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-        maxLength={8}
-        onKeyDown={(e) => e.key === 'Enter' && onJoin()}
-      />
-      <button
-        onClick={onJoin}
-        className="min-h-11 flex-shrink-0 px-5 py-3 bg-route-cyan text-night-asphalt rounded-xl font-bold hover:bg-route-cyan/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
-      >
-        {t.join}
-      </button>
-    </div>
-  );
   return (
     <div className="min-h-dvh bg-night-asphalt px-4 pt-safe pb-20 text-cloud-white">
       <div className="mx-auto max-w-md pt-4 md:max-w-4xl">
-        <div className="md:grid md:grid-cols-2 md:items-start md:gap-10">
-          <header className="mb-5 flex items-start justify-between gap-2 md:pt-6">
+        <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 md:gap-x-10">
+          <header className="flex items-start justify-between gap-2 md:row-span-2 md:pt-6">
             <div>
               <h1 className="text-3xl font-extrabold tracking-tight">{t.appTitle}</h1>
               <p className="mt-2 text-sm text-mist-blue">{t.tagline}</p>
@@ -74,13 +54,34 @@ export function CreateTripScreen({
               </button>
             </div>
           </header>
+          <fieldset
+            disabled={submitting}
+            aria-labelledby="join-heading"
+            className="min-w-0 rounded-tl-3xl rounded-br-3xl border-t-2 border-signal-amber bg-midnight-platform px-4 py-3"
+          >
+            <h2 id="join-heading" className="text-lg font-bold text-signal-amber">{t.haveCode}</h2>
+            <p id="join-hint" className="mb-2 text-[13px] leading-5 text-mist-blue">{t.joinHint}</p>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <input
+                className="min-h-11 w-full min-w-0 rounded-xl border border-white/15 bg-night-asphalt px-3 py-2 text-center font-mono text-base uppercase tracking-widest placeholder:text-mist-blue focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
+                placeholder={t.enterCode}
+                aria-label={t.tripCode}
+                aria-describedby="join-hint"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+                maxLength={8}
+                onKeyDown={(e) => e.key === "Enter" && onJoin()}
+              />
+              <button
+                type="button"
+                onClick={onJoin}
+                className="min-h-11 rounded-xl bg-signal-amber px-5 font-bold text-night-asphalt transition-colors hover:bg-signal-amber/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
+              >
+                {t.join}
+              </button>
+            </div>
+          </fieldset>
           <fieldset disabled={submitting} className="min-w-0 rounded-tl-3xl rounded-br-3xl border-t-2 border-route-cyan bg-midnight-platform p-4">
-            {recentTrips.length > 0 && (
-              <div className="mb-6">
-                <h2 className="mb-2 text-lg font-bold">{t.joinTrip}</h2>
-                {joinForm}
-              </div>
-            )}
             {/* #9: Recent trips */}
             {recentTrips.length > 0 && (
               <div className="mb-6">
@@ -203,14 +204,6 @@ export function CreateTripScreen({
             <p className="mt-3 text-center text-xs text-mist-blue">
               {t.afterCreate}
             </p>
-            {!recentTrips.length && (
-              <details className="mt-3 border-t border-white/15">
-                <summary className="flex min-h-11 cursor-pointer items-center justify-center text-sm font-bold text-route-cyan">
-                  {t.haveCode}
-                </summary>
-                {joinForm}
-              </details>
-            )}
           </fieldset>
         </div>
 

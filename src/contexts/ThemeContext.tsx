@@ -1,16 +1,26 @@
 "use client";
 
-import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
-import { parseTheme, THEME_COLORS, THEME_STORAGE_KEY, type Theme } from "@/lib/theme";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { makeOverride, nextSwitchAt, resolveTheme, THEME_COLORS, THEME_STORAGE_KEY, type Theme } from "@/lib/theme";
 
 const ThemeContext = createContext<{ theme: Theme; toggleTheme: () => void } | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setTheme] = useState<Theme>(() =>
-    typeof document === "undefined" ? "dark" : parseTheme(document.documentElement.dataset.theme)
-  );
+  // Start with the server's value so hydration matches; the pre-paint script has
+  // already set <html data-theme>, which the first layout effect adopts before paint.
+  const [theme, setTheme] = useState<Theme>("dark");
+  const adopted = useRef(false);
+  const unsavedOverride = useRef<string | null>(null);
 
   useLayoutEffect(() => {
+    if (!adopted.current) {
+      adopted.current = true;
+      const initial: Theme = document.documentElement.dataset.theme === "light" ? "light" : "dark";
+      if (initial !== theme) {
+        setTheme(initial);
+        return;
+      }
+    }
     document.documentElement.dataset.theme = theme;
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not(#initial-theme-color)');
     if (meta) {
@@ -19,13 +29,47 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, [theme]);
 
+  useEffect(() => {
+    let timer: number;
+
+    function syncTheme() {
+      window.clearTimeout(timer);
+      const now = new Date();
+      let raw = unsavedOverride.current;
+      if (!raw) {
+        try {
+          raw = localStorage.getItem(THEME_STORAGE_KEY);
+        } catch {
+          // Storage is unavailable. Use the local clock.
+          raw = null;
+        }
+      }
+      setTheme(resolveTheme(raw, now));
+      timer = window.setTimeout(syncTheme, nextSwitchAt(now) - now.getTime());
+    }
+
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") syncTheme();
+    }
+
+    syncTheme();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [theme]);
+
   function toggleTheme() {
     const next = theme === "dark" ? "light" : "dark";
+    const raw = makeOverride(next, new Date());
     setTheme(next);
     try {
-      localStorage.setItem(THEME_STORAGE_KEY, next);
+      localStorage.setItem(THEME_STORAGE_KEY, raw);
+      unsavedOverride.current = null;
     } catch {
-      // Private browsing or quota limits only prevent saving across reloads.
+      // Keep the same expiry in this tab even if storage is blocked.
+      unsavedOverride.current = raw;
     }
   }
 
