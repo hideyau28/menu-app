@@ -8,6 +8,7 @@ import { createTrip, getTripByCode, addExpense, deleteExpense, updateExpense, re
 import { toast, Toaster } from 'sonner';
 import { Star, FileSpreadsheet, Share2, FolderPlus, RotateCw, ChevronDown, Check, Copy, Loader2, Pencil, Settings, ArrowRight } from 'lucide-react';
 import { useTranslation } from '@/contexts/LanguageContext';
+import { useTheme } from "@/contexts/ThemeContext";
 import { formatExpenseDate, todayLocalISODate } from '@/lib/dates';
 import { tripRateFor, selectRate } from "@/lib/tripRate";
 import { canReuseSplits, convertForeignSplits, displayForeignSplits } from "@/lib/foreignSplits";
@@ -35,6 +36,7 @@ import {
 import { buildTripShareData, copyTextToClipboard } from "./shareUtils";
 import { TripLoader } from "./components/TripLoader";
 import { CreateTripScreen } from "./components/CreateTripScreen";
+import { ThemeToggle } from "./components/ThemeToggle";
 import { BalancesSection } from "./components/BalancesSection";
 import { settlementSummary } from "./settlementSummary";
 import { SettlementSection, type Settlement } from "./components/SettlementSection";
@@ -1288,6 +1290,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                     <Pencil className="w-4 h-4" aria-hidden="true" />
                   </button>
                 )}
+                <ThemeToggle />
                 <button
                   onClick={() => setLanguage(language === 'zh' ? 'en' : 'zh')}
                   className="min-h-11 min-w-11 rounded-full border border-white/15 px-3 py-1 text-xs font-bold text-mist-blue transition-colors hover:border-route-cyan/60 hover:text-cloud-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan"
@@ -2002,9 +2005,10 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 }
 
 export default function ExpensesPage() {
+  const { theme } = useTheme();
   return (
     <Suspense fallback={<TripLoader />}>
-      <Toaster position="top-center" theme="dark" expand={false} />
+      <Toaster position="top-center" theme={theme} expand={false} />
       <ExpensesPageContent />
     </Suspense>
   );

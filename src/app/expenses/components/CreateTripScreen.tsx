@@ -1,4 +1,5 @@
 import { SlowNotice } from "./SlowNotice";
+import { ThemeToggle } from "./ThemeToggle";
 import { useTranslation } from "@/contexts/LanguageContext";
 import type { Dispatch, SetStateAction } from "react";
 import { Loader2 } from "lucide-react";
@@ -65,10 +66,13 @@ export function CreateTripScreen({
               <h1 className="text-3xl font-extrabold tracking-tight">{t.appTitle}</h1>
               <p className="mt-2 text-sm text-mist-blue">{t.tagline}</p>
             </div>
-            <button aria-label={t.switchLanguage} onClick={() => setLanguage(language === "zh" ? "en" : "zh")}
-              className="size-11 shrink-0 rounded-full border border-white/20 text-sm font-bold text-route-cyan">
-              {t.languageName}
-            </button>
+            <div className="flex shrink-0 gap-2">
+              <ThemeToggle />
+              <button aria-label={t.switchLanguage} onClick={() => setLanguage(language === "zh" ? "en" : "zh")}
+                className="size-11 shrink-0 rounded-full border border-white/20 text-sm font-bold text-route-cyan">
+                {t.languageName}
+              </button>
+            </div>
           </header>
           <fieldset disabled={submitting} className="min-w-0 rounded-tl-3xl rounded-br-3xl border-t-2 border-route-cyan bg-midnight-platform p-4">
             {recentTrips.length > 0 && (

@@ -30,6 +30,8 @@ interface Translations {
   renameFailed: string;
   languageName: string;
   switchLanguage: string;
+  switchToLight: string;
+  switchToDark: string;
   haveCode: string;
   duplicate: string;
   madeBy: string;
@@ -297,6 +299,8 @@ export const translations: Record<Language, Translations> = {
     renameFailed: "改名失敗",
     languageName: "EN",
     switchLanguage: "切換到英文",
+    switchToLight: "轉淺色",
+    switchToDark: "轉深色",
     haveCode: "有旅程碼？",
     duplicate: "已經有人用咗呢個名",
     madeBy: "製作",
@@ -573,6 +577,8 @@ export const translations: Record<Language, Translations> = {
     renameFailed: "Couldn’t rename the trip",
     languageName: "中",
     switchLanguage: "Switch to Chinese",
+    switchToLight: "Switch to light mode",
+    switchToDark: "Switch to dark mode",
     haveCode: "Have a trip code?",
     duplicate: "Someone already has that name",
     madeBy: "Made by",

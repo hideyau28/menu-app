@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/Providers";
+import { THEME_COLORS, THEME_STORAGE_KEY } from "@/lib/theme";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -62,11 +63,27 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: THEME_COLORS.dark,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
+
+// Give the browser the saved color before paint. Leave Next's meta intact for hydration.
+const themeScript = `(() => {
+  let theme = "dark";
+  try {
+    if (localStorage.getItem("${THEME_STORAGE_KEY}") === "light") theme = "light";
+  } catch {}
+  document.documentElement.dataset.theme = theme;
+  if (theme === "light") {
+    const meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.id = "initial-theme-color";
+    meta.content = "${THEME_COLORS.light}";
+    document.head.prepend(meta);
+  }
+})();`;
 
 export default function RootLayout({
   children,
@@ -74,9 +91,12 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="zh-HK">
+    <html lang="zh-HK" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
       <body
-        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-black`}
+        className={`${geistSans.variable} ${geistMono.variable} antialiased bg-night-asphalt`}
       >
         <Providers>
           <main className="min-h-screen pb-safe">
