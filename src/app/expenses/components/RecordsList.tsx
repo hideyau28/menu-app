@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { ChevronDown, Calendar, Trash2 } from "lucide-react";
 import { useTranslation } from "@/contexts/LanguageContext";
 import { isSettlementRecord } from "@/lib/settlement-records";
+import { displayTitle } from "@/lib/expenseTitle";
 import { findCategory, formatOriginalAmount, CATEGORY_COLORS } from "../constants";
 import type { ExpenseItem, Member } from "../types";
 
@@ -145,7 +146,7 @@ export function RecordsList({
                           }).filter(Boolean).join(", ");
 
                       const cat = findCategory(e.category);
-                      const label = payment ? t.repayment : cat && cat.id !== "settlement" ? t[cat.id] : e.title;
+                      const label = payment ? t.repayment : cat && cat.id !== "settlement" ? displayTitle(e.title, t[cat.id]) : e.title;
                       const amount = formatHKD(e.amountHKD);
                       const description = `${label} ${amount} · ${e.payerName}`;
                       return (

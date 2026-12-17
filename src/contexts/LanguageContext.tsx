@@ -247,6 +247,12 @@ interface Translations {
   // Placeholders (Task 2)
   amountPh: string;
   notePh: string;
+  expenseName: string;
+  expenseNamePh: string;
+  nameSheetTitle: string;
+  skip: string;
+  confirm: string;
+  clearName: string;
 
   // Select (Task 2)
   currencyLabel: string;
@@ -527,6 +533,12 @@ export const translations: Record<Language, Translations> = {
     // Placeholders
     amountPh: '金額',
     notePh: '備註（可以唔填）',
+    expenseName: '名',
+    expenseNamePh: '例如：一蘭拉麵（可以唔填）',
+    nameSheetTitle: '叫咩名？',
+    skip: '跳過',
+    confirm: '確定',
+    clearName: '清走個名',
 
     // Select
     currencyLabel: '港幣',
@@ -805,6 +817,12 @@ export const translations: Record<Language, Translations> = {
     // Placeholders
     amountPh: 'Amount',
     notePh: 'Note (Optional)',
+    expenseName: 'Name',
+    expenseNamePh: 'e.g. Ichiran Ramen (optional)',
+    nameSheetTitle: 'Name it?',
+    skip: 'Skip',
+    confirm: 'OK',
+    clearName: 'Clear name',
 
     // Select
     currencyLabel: 'HKD',

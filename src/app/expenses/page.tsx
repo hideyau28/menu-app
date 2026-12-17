@@ -14,7 +14,9 @@ import { tripRateFor, selectRate } from "@/lib/tripRate";
 import { canReuseSplits, convertForeignSplits, displayForeignSplits } from "@/lib/foreignSplits";
 import { getEditRate, resolveEditedAmountHKD, type EditRate } from '@/lib/editedAmount';
 import { defaultCurrency, pickFillTarget, reconcileParticipants, resolveDefaultPayer } from "@/lib/expenseDefaults";
+import { customTitleOf, resolveTitle } from "@/lib/expenseTitle";
 import { IdentitySheet } from "./components/IdentitySheet";
+import { NameSheet } from "./components/NameSheet";
 import { formatHKD } from "@/lib/formatHKD";
 import { isSettlementRecord, excludeSettlements, summarizeSpending } from "@/lib/settlement-records";
 import { computeBalances, computeSettlements } from '@/lib/settlement';
@@ -106,6 +108,8 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
   const [category, setCategory] = useState("dining");
   const [date, setDate] = useState(todayLocalISODate);
   const [note, setNote] = useState("");
+  const [name, setName] = useState("");
+  const [namingCategory, setNamingCategory] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
   const [meId, setMeId] = useState<string | null>(null);
   const [choosingIdentity, setChoosingIdentity] = useState(false);
@@ -558,7 +562,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
       : participantIds;
     const tempExpense: ExpenseItem = {
       id: `temp-${Date.now()}`,
-      title: findCategory(category)?.label ?? "其他",
+      title: resolveTitle(name, category),
       category,
       note: note || null,
       date,
@@ -594,6 +598,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 
         setAmount("");
         setNote("");
+        setName("");
         lastCurrency.current = finalCurrency;
         savePreference(`tripUtility_lastCurrency_${data.code}`, finalCurrency);
         setPayerId(resolveDefaultPayer(data.members, meId));
@@ -700,6 +705,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     setCategory(expense.category || 'dining');
     setDate(expense.date);
     setNote(expense.note || '');
+    setName(customTitleOf(expense.title));
 
     // 填入金額和幣種
     const originalAmount = expense.originalAmount || expense.amountHKD;
@@ -762,6 +768,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
     setPayerId(resolveDefaultPayer(data?.members ?? [], meId));
     setAmount("");
     setNote("");
+    setName("");
     restoreCurrency(lastCurrency.current);
     setSplitMode('equal');
     setCustomSplits({});
@@ -809,7 +816,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
       : participantIds;
     const updatedExpense: ExpenseItem = {
       id: editingExpenseId,
-      title: findCategory(category)?.label ?? "其他",
+      title: resolveTitle(name, category),
       category,
       note: note || null,
       date,
@@ -874,7 +881,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
 
       // Sheet 1: 交易紀錄 (Transactions)
       const transactionHeaders = [
-        t.date, t.category, t.note, t.currency, t.original, t.converted, t.payer,
+        t.date, t.category, t.expenseName, t.note, t.currency, t.original, t.converted, t.payer,
         ...data.members.map(m => m.name), // Dynamic member columns
       ];
 
@@ -882,6 +889,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
         const row: (string | number)[] = [
           e.date,
           categoryName(e.category),
+          customTitleOf(e.title),
           e.note || '',
           e.originalCurrency || 'HKD',
           e.originalAmount || e.amountHKD,
@@ -1220,6 +1228,15 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
         backgroundAttachment: 'fixed',
       }}
     >
+      {namingCategory && (
+        <NameSheet
+          icon={findCategory(namingCategory)?.icon ?? ""}
+          categoryLabel={t[(findCategory(namingCategory)?.id ?? "other") as "other"]}
+          initialName={name}
+          onSave={(value) => { setName(value); setNamingCategory(null); }}
+          onSkip={() => setNamingCategory(null)}
+        />
+      )}
       {choosingIdentity && (
         <IdentitySheet members={data.members} onSkip={() => setChoosingIdentity(false)}
           onChoose={id => {
@@ -1450,7 +1467,7 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                   return (
                     <button
                       key={c.id}
-                      onClick={() => setCategory(c.id)}
+                      onClick={() => { setCategory(c.id); setNamingCategory(c.id); }}
                       aria-pressed={isSelected}
                       className={`group relative flex h-[50px] min-w-[48px] flex-auto shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl border px-2 py-1.5 transition-all active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan focus-visible:ring-offset-2 focus-visible:ring-offset-night-asphalt motion-reduce:transition-none motion-reduce:active:scale-100 lg:h-14 lg:py-2 ${
                         isSelected
@@ -1471,6 +1488,21 @@ function TripExpenses({ code, justCreated, setCreatedCode, rotated, setRotatedCo
                   );
                 })}
              </div>
+
+             {/* 記錄名：揀類別時彈框入；有名先顯示，撳個名再改、撳 ✕ 清走 */}
+             {name && (
+               <div className="flex min-h-11 items-center gap-1 rounded-xl border border-white/10 bg-elevated-ink pl-3">
+                 <button type="button" onClick={() => setNamingCategory(category)}
+                   aria-label={`${t.expenseName} · ${name}`}
+                   className="min-h-11 min-w-0 flex-1 truncate text-left text-base font-medium text-cloud-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan">
+                   {findCategory(category)?.icon} {name}
+                 </button>
+                 <button type="button" onClick={() => setName("")} aria-label={t.clearName}
+                   className="grid size-11 shrink-0 place-items-center rounded-xl text-mist-blue hover:bg-white/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-route-cyan">
+                   ✕
+                 </button>
+               </div>
+             )}
 
              {/* 車票穿孔分隔線：站點資訊 ↕ 金額月台 */}
              <div aria-hidden="true" className="ticket-perf mx-1" />
