@@ -4,7 +4,7 @@
 - 用戶用 iPhone 試「記錄名」：撳類別彈「叫咩名？」框（確定／跳過），有名顯示喺類別下面、記錄列表同 Excel（2026-12-17 commit 086d835 上 production；本地 375×667 日頭模式已驗收，夜晚模式同真 iPhone 鍵盤未試）
 - 用戶用 iPhone 試自動日夜模式同首頁「收到旅程碼？」卡（2026-12-13 已上 production）
 - `npm run lint` 有 1 個舊錯：`ThemeContext.tsx:20` set-state-in-effect（12-13 日夜模式留低，未修）
-- 上載單據：未做；要資料庫、儲存位（如 Vercel Blob）、私隱（有旅程碼就睇到）三條紅線，用戶 12-17 決定遲啲先諗
+- 上載單據：未做；要資料庫、儲存位（如 Vercel Blob）、私隱（有旅程碼就睇到）三條紅線；12-17 Claude 建議遲啲先做，用戶未決定
 - 用戶自己做（可選）：Neon 用量警報；App Store、私隱政策頁、自訂網域遲啲先
 ## 目標
 Server 端驗證自訂分帳總和，擋住直接 call server action 存入對唔上數嘅資料。
